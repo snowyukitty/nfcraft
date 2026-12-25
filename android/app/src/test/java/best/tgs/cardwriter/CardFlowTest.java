@@ -402,6 +402,7 @@ public class CardFlowTest {
     private static void picture(MainActivity a, String name, int w, int h) throws Exception {
         idle();
         ((StageView) a.findViewById(R.id.scene)).freezeAt(60_000);
+        a.findViewById(R.id.scroll).setVerticalScrollBarEnabled(false); // it fades on a phone
         View v = a.getWindow().getDecorView();
         for (int pass = 0; pass < 2; pass++) {
             v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
@@ -488,6 +489,33 @@ public class CardFlowTest {
             b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out);
         }
     }
+
+    /** The app's own drawings, large and without a ground, for pages and store artwork. */
+    @Test @Config(sdk = 36, qualifiers = "xhdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void picturesOfTheArt() throws Exception {
+        java.io.File dir = new java.io.File("build/reports/visual/art");
+        dir.mkdirs();
+        for (Scene s : new Scene[]{Scene.READY_WRITE, Scene.PROVING, Scene.WRITTEN, Scene.PARTIAL, Scene.UNFAMILIAR}) {
+            StageView v = new StageView(RuntimeEnvironment.getApplication());
+            v.layout(0, 0, 1440, 1000);
+            v.slip("example.com");
+            v.show(s);
+            v.progress(12, 18);
+            v.freezeAt(s.holding() ? 900 : 60_000);
+            android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(1440, 1000,
+                    android.graphics.Bitmap.Config.ARGB_8888);
+            v.draw(new android.graphics.Canvas(b));
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(
+                    new java.io.File(dir, s.name().toLowerCase(java.util.Locale.ROOT) + ".png"))) {
+                b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out);
+            }
+        }
+    }
+
+    @Test @Config(sdk = 36, qualifiers = "zh-rTW-w360dp-h780dp-xhdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void picturesChinese() throws Exception { gallery("zh-", 720, 1560); }
 
     @Test @Config(sdk = 36, qualifiers = "w360dp-h780dp-xhdpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)

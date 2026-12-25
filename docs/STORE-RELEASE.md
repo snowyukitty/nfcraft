@@ -1,5 +1,10 @@
 # Mobile store preparation
 
+**2026-12-25:** the candidate is Android 0.6.0 / code 9. Listing text for three
+languages is in `android/store/listing.md`, the privacy policy is
+[PRIVACY.md](PRIVACY.md). Play Console has no app record yet. Store screenshots
+must come from a real phone. The dated notes below describe 0.5.1.
+
 **2026-11-01 checkpoint:** do not create or upload the public app under the legacy
 test ID yet. The owner wants a product-centered identity and further quality
 work before release. Current local build is Android 0.5.1 / code 8 under the
@@ -139,7 +144,7 @@ until that is verified, then make any identity change an explicit migration.
 
 - Verified developer account, public support email, approved territories/pricing.
 - Published privacy policy with real developer identity/contact; reconcile
-  `android/store/privacy-policy-draft.md` with the exact binary and hosting.
+  `docs/PRIVACY.md` with the exact binary and hosting.
 - App-content forms completed truthfully; no ads/account/analytics in this build.
   NFC transfer is an explicit user-directed write, not cloud collection.
   Review [Google Data safety](https://support.google.com/googleplay/android-developer/answer/10787469)

@@ -1,5 +1,23 @@
 # Changelog
 
+## Android 0.6.0 — 2026-12-25
+
+- New interface built around one idea: the card on screen is the card in your
+  hand, and its lantern lights only after a full readback. Each outcome has its
+  own colour, drawing, sound and vibration; landscape, 200% text and TalkBack
+  labels are covered. Adds 繁體中文 and 日本語.
+- Read mode can open, copy and share the link found on a card.
+- A job is bound to the card that started it. Permission to replace unfamiliar
+  content covers one card and its exact bytes, once.
+- An interrupted write is followed page by page, so only this app's own pages can
+  be resumed. A card that fails its check stays failed for the session.
+- "Already there" now needs the same proof as a write.
+- Adds the public privacy policy, a store listing in three languages, and
+  `android/tools/pictures.py`, which reproduces the app pictures.
+- 75 Android tests and the simulator suites pass. Three rounds of independent
+  review found nine defects, seven of them high severity. All are fixed; the last
+  fix was made after the final round and has not been reviewed again. No physical card has been written with this version.
+
 ## Session checkpoint — 2026-11-01
 
 - Reverify Android 0.5.1, desktop/Worker checks, encoder/model safety and the

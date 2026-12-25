@@ -1,22 +1,18 @@
-# nfcraft — native Android writer (formerly Card Writer)
+# nfcraft for Android
 
-Android 0.5.0 supports **NTAG213, NTAG215 and NTAG216** with exact model
-inspection, model-specific capacity/fences and full readback. See
-[the profile contract](../docs/ANDROID-TAGS.md). Physical qualification remains
-separate from the local test results; the desktop writer stays NTAG215-only.
+Version **0.6.0** (code 9). Writes one https link to an exact **NTAG213, NTAG215
+or NTAG216** and proves it by reading the whole card back. See
+[the profile contract](../docs/ANDROID-TAGS.md). Permissions: NFC and vibration.
+No runtime libraries.
 
-
-Current Android version: **0.5.1**, a legacy-ID test build. Display name changed; application ID
-`best.tgs.cardwriter` and existing settings remain compatible. See
-[`docs/STORE-RELEASE.md`](../docs/STORE-RELEASE.md) for store preparation and
-individual developer account enrollment. No store release or iOS app exists yet.
+`python tools/pictures.py` runs every unit test and saves pictures of each screen.
+`tools/parity.sh` proves the encoder and the write engine against simulated cards.
+Physical cards are a separate check: [store/TESTING.md](store/TESTING.md).
 
 Public identity is being reconsidered at the owner's request; do not register
 the old test ID in Play Console. `app.nfcraft` is the recommended candidate,
 pending selection/availability and an explicit data transfer. See
-[Android identity](../docs/ANDROID-IDENTITY.md). This build refines the forest/paper
-visual hierarchy and restores native tap/cancel semantics. Empty technical
-receipts are hidden until a card produces evidence, below the mode controls.
+[Android identity](../docs/ANDROID-IDENTITY.md).
 
 Version 0.4.2 adds **Recent → Transfer links**. Export displays saved URLs for
 manual selection/copy; import validates the complete text and previews a merged

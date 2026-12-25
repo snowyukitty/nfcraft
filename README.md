@@ -1,28 +1,39 @@
 # nfcraft
 
-[English / 繁體中文 app guide](nfcraft/web/guide.html) · [Desktop repair report](reports/2026-09-06-desktop-launch/REPORT.md) · [Phone writer reliability report](reports/2026-09-16-phone-writer-reliability/REPORT.md) · [Phone writer hardware verification](reports/2026-09-17-phone-writer-hardware-verification/REPORT.md)
+**Put a web link on an NFC card, and know that it worked.**
 
-Open the guide locally, or choose **Guide / 使用說明** inside the app. The **nfcraft** desktop shortcut directly opens `nfcraft-desktop.exe` as a normal Windows GUI app; PowerShell is not used at launch. The second shortcut opens the offline guide. GitHub displays HTML source; this is not a hosted public site.
+<p>
+<img src="docs/pictures/ready.png" width="190" alt="nfcraft on Android, ready to write: hold a card flat against the back of your phone.">
+<img src="docs/pictures/slipped.png" width="190" alt="A card moved away halfway. nfcraft asks for the same card again.">
+<img src="docs/pictures/written.png" width="190" alt="The card is written and checked, and the paper lantern is lit.">
+<img src="docs/pictures/read.png" width="190" alt="Read mode shows the link a card opens.">
+</p>
 
-![nfcraft identity](nfcraft/web/icons/icon-192.png)
+*Pictures: the real app screens, drawn by the test suite with simulated cards.*
 
-**A small, local-first workshop for your NTAG215 business cards.**
+nfcraft for Android turns a blank NTAG213, NTAG215 or NTAG216 card into one that
+opens your link. The lantern on screen lights only after the phone has read the
+card back and every byte matches. If the card slips, hold the same card again and
+nfcraft finishes it. Cards it does not recognise are left alone unless you decide
+otherwise, one card at a time.
 
-**Checkpoint (2026-11-01):** Android **0.5.1** adds exact NTAG213/215/216
-profiles, model-specific capacity/write fences and an IconFlow Halloween
-card-sleeve identity. The owner-authorized clean phone install succeeded;
-the installed APK hash matched the tested build. The phone is now disconnected,
-so foreground UI and physical tag acceptance remain pending. The desktop
-writer stays NTAG215-only. The legacy Android ID is still on hold for store
-creation; the release AAB is unsigned. Start with the
-[current state](docs/PROJECT-STATE.md), [identity decision](docs/ANDROID-IDENTITY.md)
-and [checkpoint report](reports/2026-11-01-session-checkpoint/REPORT.md).
-The [hosted hardware-free checks](https://github.com/snowyukitty/nfcraft/actions/runs/41270588873)
-passed all five jobs on code revision `7818c66`; phone/tag qualification remains separate.
+No Internet permission, account, ads or analytics. English, 繁體中文 and 日本語.
+[Privacy policy](docs/PRIVACY.md) · [Android guide](android/README.md) ·
+[Which cards work, and what is never touched](docs/ANDROID-TAGS.md)
 
-[Android icon preview](reports/2026-10-31-halloween-install/icon-preview.png) ·
-[Supported tags and safety contract](docs/ANDROID-TAGS.md) ·
-[Phone acceptance checklist](android/store/TESTING.md)
+**Where it stands.** Android 0.6.0 passes its automated tests with simulated
+cards. This version has not yet been tried with a physical card; the earlier
+0.2.0 wrote dozens of NTAG215 cards on two phones. Try a finished card with
+another phone before you hand it out.
+
+There is also a Windows workshop for batches of NTAG215 cards, with a USB reader,
+a durable journal and an interface for AI agents that can prepare work but never
+start a write. It still awaits its physical reader test.
+
+## Two writers, one encoding
+
+[Desktop guide, English / 繁體中文](nfcraft/web/guide.html) ·
+[Current state](docs/PROJECT-STATE.md) · [Changelog](CHANGELOG.md)
 
 The desktop workshop drives a USB PC/SC reader and keeps the journal;
 [the Android writer](android/README.md) rewrites one card's destination without
@@ -31,6 +42,8 @@ parity check. Android additionally preserves NTAG213's factory Lock Control TLV
 and checks the capacity and memory map of each supported model.
 
 Prepare a batch with an AI agent. Approve it in the app. Present one card at a time. Keep every assignment and uncertain outcome in a durable journal.
+
+## The Windows workshop
 
 **Version 0.2.2 — Card workshop. A working Windows app, still awaiting physical-reader qualification.**
 
@@ -53,7 +66,7 @@ This release adds safer legacy-data handling, stricter public exports, an occupi
 | ACS ACR1552U PC/SC adapter | Experimental source; **no physical tests**; read-only by default |
 | Desktop window / tray integration | Unsigned Windows portable build; browser/native lifecycle tested on this host; clean-machine and tray-menu visual QA outstanding |
 | Public card page and contact.vcf | Shared recipient renderer; real local Worker/D1 and narrow-browser tests pass; **not remotely deployed** |
-| Android phone writer (`android/`) | 0.5.1 single-card tool for NTAG213/215/216; dozens of NTAG215 cards were written by the earlier 0.2.0 build on two phones with tap-to-open confirmed, but the current build still needs its own physical check |
+| Android phone writer (`android/`) | 0.6.0 single-card tool for NTAG213/215/216 in three languages; tested with simulated cards, physical check of this version outstanding |
 | Permanent locking, password changes, arbitrary rewrites | Deliberately absent |
 | Signed installer, automatic cloud synchronization, multilingual UI, public AI chat | Not included in v0.1 |
 

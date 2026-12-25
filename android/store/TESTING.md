@@ -1,3 +1,24 @@
+# Android 0.6.0 physical acceptance: NOT_RUN
+
+Use disposable cards and links under `example.com`. Record phone, Android version,
+card model and what happened.
+
+1. Write a blank NTAG215. The lantern lights; a second phone opens the exact link.
+2. Tap it again: "already there", and no page is written.
+3. Lift a card halfway. Hold the same card again: it finishes.
+4. Lift a card halfway, then present another card: the other card is handled on
+   its own, and the first can still be finished.
+5. A card with foreign content is left alone. Allow it once, then present a
+   different card: nothing is written.
+6. Edit the link with a card resting on the phone, press Done: only the new link
+   is ever written.
+7. Read mode never writes. Open, Copy and Share give the exact link.
+8. Repeat 1 to 3 with NTAG213 and NTAG216; NTAG213 refuses an oversized link.
+9. Turn NFC off and on; rotate; 200% text; TalkBack reads each result aloud.
+
+Store screenshots come from this session, on a real phone, with no card ID shown.
+The sections below are earlier records and refer to earlier versions.
+
 # Android 0.5.1 installation follow-up
 
 Owner-authorized uninstall of differently signed 0.2.0 and clean installation

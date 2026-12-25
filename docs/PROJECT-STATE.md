@@ -2,6 +2,21 @@
 
 Updated: 2026-11-01 (Asia/Tokyo). Desktop version: **0.2.2**; Android version: **0.5.1**. Treat this file as the index for the next agent, not as evidence in place of test logs.
 
+## Android 0.6.0 release candidate — 2026-12-25
+
+The interface is rebuilt and the write engine hardened; see the
+[changelog](../CHANGELOG.md) and the
+[session report](../reports/2026-12-25-android-0.6/REPORT.md). This supersedes the
+0.5.1 checkpoints below for Android.
+
+- `locally_verified`: 75 Android tests, simulator suites, desktop checks, lint
+  without errors, artifact check.
+- `NOT_RUN`: any physical card or phone with 0.6.0; TalkBack by ear.
+- Not signed, not uploaded, not released. The application ID is still the legacy
+  `best.tgs.cardwriter` and must change before the first Play upload.
+- Owner decisions open: final application ID, upload key and its custody, public
+  developer name, countries, audience, trader status.
+
 ## Session checkpoint — 2026-11-01
 
 Android source/artifacts remain **0.5.1 / code 8**, with exact NTAG213/215/216
