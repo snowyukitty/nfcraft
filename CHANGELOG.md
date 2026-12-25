@@ -87,6 +87,23 @@
 - Physical NFC/update QA, release signing, public privacy/support pages,
   screenshots and Play testing/submission remain separate gates.
 
+## iOS core (unreleased) — 2026-10-04
+
+- Add `ios/NfcraftKit`: Swift ports of the encoder, NTAG215 command layer,
+  history and per-tap decision logic, with no Core NFC dependency.
+- Establish command CRC framing with a read-only GET_VERSION probe, bare frame
+  first, before any read of the user area or write.
+- Resume a torn write only with a recovery record bound to the card, the
+  previous area and the destination; gate reads/writes on inspection; run one
+  presentation at a time; refuse writes when the probe result is ambiguous.
+- Treat every reconnect as a new connection: send nothing but identity reads
+  until the inspected card is proven present again, and restart an
+  inspection a reconnect interrupted.
+- Add `ios/tools/check.sh`: 63 Swift tests and byte parity with
+  `nfcraft/ndef.py`, including port and length edge cases.
+- Record that Android URL validation differs from `ndef.py` on port edge cases.
+  No iOS app, build or device test exists yet.
+
 ## Android 0.3.0 — 2026-09-29
 
 - Add ten device-local recent HTTPS destinations with explicit saving, reuse,

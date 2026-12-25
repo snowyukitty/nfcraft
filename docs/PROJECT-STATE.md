@@ -150,6 +150,26 @@ pack through Play Billing, followed by validated label tools/physical services;
 these are designed, not implemented or activated. Apple remains a separate
 unimplemented iOS project prerequisite within this repository.
 
+## iPhone writer core — 2026-10-04
+
+`ios/NfcraftKit` is a Swift package holding the iPhone writer's encoder,
+NTAG215 command layer, per-tap decision logic and history, ported from the
+Android writer and pinned byte for byte to `nfcraft/ndef.py`. It imports no
+Core NFC, so `ios/tools/check.sh` runs it on Windows through Docker: 63 Swift
+tests and a 114-line parity diff pass after an independent Codex review and
+three focused re-reviews (twelve findings, all fixed with regression tests;
+the last re-review found no path to a false verified write). Command CRC framing is established per
+tag by a read-only GET_VERSION probe, because Apple's current reference says
+the app must append the CRC and that is unverified on hardware. **No iOS app
+target, Xcode build, iPhone or card has been involved.** Android validation was
+found to diverge from `ndef.py` on port edge cases (unchanged), and two review
+findings (staged-header resume, unchecked reconnect) also apply to the Android
+writer's design; porting those fixes is an open owner decision. The owner has
+deferred Apple membership payment and enrollment to a later session. This
+branch starts from `work/mobile-history-brand-release` and does not yet contain
+`origin/main`'s b65c6da; reconcile before merging. See
+[session report](../reports/2026-10-04-ios-core/REPORT.md).
+
 ## Mobile history, identity and store preparation — 2026-09-29
 
 The Android launcher/store name is now **nfcraft**, as selected by the owner.
@@ -265,6 +285,9 @@ No `.git` existed in the handoff. A local `work/local-bootstrap` branch was init
 | Multiple profiles, advanced labels, multilingual UI | Backlog, not shipped |
 | Android writing app | Native standalone nfcraft 0.5.0 in `android/`; NTAG213/215/216 profiles and local tests pass; installation signer and physical acceptance gates remain open |
 | iPhone writing app | Not implemented; Core NFC prototype and Mac/iPhone validation required |
+
+| Android writing app | Native standalone nfcraft 0.3.0 in `android/`; local history/build tests pass; physical release acceptance outstanding |
+| iPhone writing app | Platform-neutral core in `ios/NfcraftKit` checked off-device; no app target, Core NFC adapter, Xcode build or device test |
 | Signed installer, auto-update, physical write protection | Not implemented |
 
 `docs/TEST-REPORT.md` is the current evidence summary. Original prototype screenshots/results live in `docs/history/v0.1.0/`; they are explicitly historical, not fresh nfcraft UI or hardware results.
