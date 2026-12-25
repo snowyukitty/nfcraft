@@ -37,36 +37,36 @@ if [ ! -f "$nfcraft/nfcraft/ndef.py" ]; then
     exit 2
 fi
 
-mkdir -p "$out/src/best/tgs/cardwriter"
-cp "$root/app/src/main/java/best/tgs/cardwriter/Ndef.java" "$out/src/best/tgs/cardwriter/"
-cp "$here/best/tgs/cardwriter/Harness.java" "$out/src/best/tgs/cardwriter/"
-cp "$here/best/tgs/cardwriter/PlanTest.java" "$out/src/best/tgs/cardwriter/"
-cp "$root/app/src/main/java/best/tgs/cardwriter/Tag21x.java" "$out/src/best/tgs/cardwriter/"
-cp "$here/best/tgs/cardwriter/LinkTest.java" "$out/src/best/tgs/cardwriter/"
-cp "$root/app/src/main/java/best/tgs/cardwriter/RecentUrls.java" "$out/src/best/tgs/cardwriter/"
-cp "$here/best/tgs/cardwriter/HistoryTest.java" "$out/src/best/tgs/cardwriter/"
-cp "$root/app/src/main/java/best/tgs/cardwriter/TagProfile.java" "$out/src/best/tgs/cardwriter/"
-cp "$here/best/tgs/cardwriter/ProfileTest.java" "$out/src/best/tgs/cardwriter/"
-cp "$root/app/src/main/java/best/tgs/cardwriter/CardJob.java" "$out/src/best/tgs/cardwriter/"
-cp "$here/best/tgs/cardwriter/JobTest.java" "$out/src/best/tgs/cardwriter/"
-cp "$root/app/src/test/java/best/tgs/cardwriter/SimCard.java" "$out/src/best/tgs/cardwriter/"
+mkdir -p "$out/src/app/nfcraft"
+cp "$root/app/src/main/java/app/nfcraft/Ndef.java" "$out/src/app/nfcraft/"
+cp "$here/app/nfcraft/Harness.java" "$out/src/app/nfcraft/"
+cp "$here/app/nfcraft/PlanTest.java" "$out/src/app/nfcraft/"
+cp "$root/app/src/main/java/app/nfcraft/Tag21x.java" "$out/src/app/nfcraft/"
+cp "$here/app/nfcraft/LinkTest.java" "$out/src/app/nfcraft/"
+cp "$root/app/src/main/java/app/nfcraft/RecentUrls.java" "$out/src/app/nfcraft/"
+cp "$here/app/nfcraft/HistoryTest.java" "$out/src/app/nfcraft/"
+cp "$root/app/src/main/java/app/nfcraft/TagProfile.java" "$out/src/app/nfcraft/"
+cp "$here/app/nfcraft/ProfileTest.java" "$out/src/app/nfcraft/"
+cp "$root/app/src/main/java/app/nfcraft/CardJob.java" "$out/src/app/nfcraft/"
+cp "$here/app/nfcraft/JobTest.java" "$out/src/app/nfcraft/"
+cp "$root/app/src/test/java/app/nfcraft/SimCard.java" "$out/src/app/nfcraft/"
 mkdir -p "$out/src/android/nfc/tech"
 cp "$here/stub/android/nfc/tech/NfcA.java" "$out/src/android/nfc/tech/"
 
 "$javac" -d "$out/classes" -sourcepath "$out/src" \
     "$out/src/android/nfc/tech/NfcA.java" \
-    "$out/src/best/tgs/cardwriter/Ndef.java" \
-    "$out/src/best/tgs/cardwriter/TagProfile.java" \
-    "$out/src/best/tgs/cardwriter/ProfileTest.java" \
-    "$out/src/best/tgs/cardwriter/Tag21x.java" \
-    "$out/src/best/tgs/cardwriter/CardJob.java" \
-    "$out/src/best/tgs/cardwriter/JobTest.java" \
-    "$out/src/best/tgs/cardwriter/Harness.java" \
-    "$out/src/best/tgs/cardwriter/PlanTest.java" \
-    "$out/src/best/tgs/cardwriter/LinkTest.java" \
-    "$out/src/best/tgs/cardwriter/RecentUrls.java" \
-    "$out/src/best/tgs/cardwriter/HistoryTest.java"
-"$java" -cp "$out/classes" best.tgs.cardwriter.Harness > "$out/java.txt"
+    "$out/src/app/nfcraft/Ndef.java" \
+    "$out/src/app/nfcraft/TagProfile.java" \
+    "$out/src/app/nfcraft/ProfileTest.java" \
+    "$out/src/app/nfcraft/Tag21x.java" \
+    "$out/src/app/nfcraft/CardJob.java" \
+    "$out/src/app/nfcraft/JobTest.java" \
+    "$out/src/app/nfcraft/Harness.java" \
+    "$out/src/app/nfcraft/PlanTest.java" \
+    "$out/src/app/nfcraft/LinkTest.java" \
+    "$out/src/app/nfcraft/RecentUrls.java" \
+    "$out/src/app/nfcraft/HistoryTest.java"
+"$java" -cp "$out/classes" app.nfcraft.Harness > "$out/java.txt"
 
 NFCRAFT_ROOT="$nfcraft" PYTHONIOENCODING=utf-8 "$python" "$here/ref.py" > "$out/python.txt"
 
@@ -80,7 +80,7 @@ echo "PASS: the Android encoder matches nfcraft/ndef.py byte for byte."
 status=0
 pids=()
 for check in PlanTest LinkTest HistoryTest ProfileTest JobTest; do
-    "$java" -cp "$out/classes" "best.tgs.cardwriter.$check" > "$out/$check.txt" 2>&1 &
+    "$java" -cp "$out/classes" "app.nfcraft.$check" > "$out/$check.txt" 2>&1 &
     pids+=("$!:$check")
 done
 for entry in "${pids[@]}"; do

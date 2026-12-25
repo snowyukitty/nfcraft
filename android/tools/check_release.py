@@ -109,12 +109,12 @@ def main() -> int:
         source = (ANDROID / "app/build.gradle.kts").read_text(encoding="utf-8")
         code = re.search(r"versionCode = (\d+)", source).group(1)
         version = re.search(r'versionName = "([^"]+)"', source).group(1)
-        required = ["name='best.tgs.cardwriter'", f"versionCode='{code}'",
+        required = ["name='app.nfcraft'", f"versionCode='{code}'",
                     f"versionName='{version}'", "application-label:'nfcraft'", "targetSdkVersion:'36'", "minSdkVersion:'21'"]
         assert all(item in result.stdout for item in required), "APK metadata does not match release source"
         permissions = set(re.findall(r"uses-permission: name='([^']+)'", result.stdout))
         assert permissions == {"android.permission.NFC", "android.permission.VIBRATE"}, "Unexpected APK permissions"
-        return {"package": "best.tgs.cardwriter", "version": version, "version_code": int(code),
+        return {"package": "app.nfcraft", "version": version, "version_code": int(code),
                 "permissions": sorted(permissions)}
 
     try:

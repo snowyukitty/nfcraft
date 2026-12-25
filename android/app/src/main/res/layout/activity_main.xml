@@ -55,7 +55,7 @@
                         android:contentDescription="@string/more_title"
                         android:src="@drawable/ic_more" />
                 </LinearLayout>
-                <best.tgs.cardwriter.StageView
+                <app.nfcraft.StageView
                     android:id="@+id/scene"
                     android:layout_width="match_parent"
                     android:layout_height="216dp" />
@@ -267,7 +267,7 @@
                     android:layout_marginTop="12dp"
                     android:orientation="vertical"
                     android:visibility="gone">
-                    <best.tgs.cardwriter.LanternString
+                    <app.nfcraft.LanternString
                         android:id="@+id/lanterns"
                         android:layout_width="match_parent"
                         android:layout_height="36dp" />

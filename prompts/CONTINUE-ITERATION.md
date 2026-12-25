@@ -22,8 +22,7 @@ the actual hosted results; no physical-device qualification is implied.
 
 Historical checkpoint: Android 0.4.2 installed on the test phone; see
 `reports/2026-10-09-phone-install/REPORT.md` and the preceding transfer report.
-Do not register `best.tgs.cardwriter` for Play by copying old instructions.
-`app.nfcraft` is proposed but not owner-selected or availability-checked.
+The application ID is `app.nfcraft`, decided on 2026-12-25.
 Recent → Transfer links is implemented. The owner approved removing 0.2.0 and
 its local data after a signing mismatch; a clean 0.4.2 install succeeded.
 Preserve this new installation. Use disposable old-version fixtures for future

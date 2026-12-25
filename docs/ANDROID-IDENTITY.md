@@ -1,5 +1,13 @@
 # Android identity before the first Play release
 
+**Decided by the owner on 2026-12-25: the application ID is `app.nfcraft`.** The
+code, tests and tools use it from version 0.6.0. It is permanent once uploaded to
+Google Play; its availability there is only confirmed by the first upload.
+
+An installed `best.tgs.cardwriter` test build is a separate app. Move its recent
+links with Recent → Move links before removing it. The sections below record how
+the decision was reached.
+
 Updated 2026-10-09. **Store creation is on hold pending the owner's identity
 choice.** Do not copy the legacy test application's ID into a new Play record
 just because the current APK still uses it.

@@ -12,9 +12,9 @@ The interface is rebuilt and the write engine hardened; see the
 - `locally_verified`: 75 Android tests, simulator suites, desktop checks, lint
   without errors, artifact check.
 - `NOT_RUN`: any physical card or phone with 0.6.0; TalkBack by ear.
-- Not signed, not uploaded, not released. The application ID is still the legacy
-  `best.tgs.cardwriter` and must change before the first Play upload.
-- Owner decisions open: final application ID, upload key and its custody, public
+- Not signed, not uploaded, not released. The application ID is `app.nfcraft`,
+  chosen by the owner.
+- Owner decisions open: the owner creates the upload key; public
   developer name, countries, audience, trader status.
 
 ## Session checkpoint — 2026-11-01

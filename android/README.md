@@ -9,12 +9,11 @@ No runtime libraries.
 `tools/parity.sh` proves the encoder and the write engine against simulated cards.
 Physical cards are a separate check: [store/TESTING.md](store/TESTING.md).
 
-Public identity is being reconsidered at the owner's request; do not register
-the old test ID in Play Console. `app.nfcraft` is the recommended candidate,
-pending selection/availability and an explicit data transfer. See
-[Android identity](../docs/ANDROID-IDENTITY.md).
+The application ID is `app.nfcraft`. Earlier test builds used another ID and stay
+installed side by side; move links with Recent → Move links. The owner builds a
+signed release with `tools/release.ps1`.
 
-Version 0.4.2 adds **Recent → Transfer links**. Export displays saved URLs for
+Version 0.4.2 adds **Recent → Move links**. Export displays saved URLs for
 manual selection/copy; import validates the complete text and previews a merged
 list. Existing links keep their order, duplicates are ignored and overflow is
 refused without eviction. Confirming import leaves the current destination

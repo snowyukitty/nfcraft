@@ -31,35 +31,20 @@ lock on Windows. Tests use one fork again.
 
 ## Owner decisions
 
-1. The permanent application ID. `app.nfcraft` is recommended. The current
-   `best.tgs.cardwriter` must not be published.
-2. The upload key: create it and keep it (steps below).
-3. Public developer name, countries, audience, trader status, and Google's
-   declarations. These are made by the owner in Play Console.
-
-## Make the upload key (owner)
-
-`keytool` asks for the password itself. Do not put it in a command, a file in
-this repository, or a chat.
-
-```powershell
-keytool -genkeypair -v -keystore <private folder>\nfcraft-upload.jks -alias nfcraft-upload -keyalg RSA -keysize 4096 -validity 10950
-```
-
-Back the file up in a second private place. Then set
-`NFCRAFT_UPLOAD_STORE_FILE`, `NFCRAFT_UPLOAD_STORE_PASSWORD`,
-`NFCRAFT_UPLOAD_KEY_ALIAS` and `NFCRAFT_UPLOAD_KEY_PASSWORD` in the session that
-runs `gradlew bundleRelease assembleRelease`.
+- Application ID: `app.nfcraft`. Applied everywhere on 2026-12-25.
+- Upload key: the owner creates and keeps it, with `android/tools/release.ps1`.
+- GitHub release: only after a real phone has passed `android/store/TESTING.md`.
+- Still open, in Play Console: developer name, countries, audience, trader status
+  and Google's declarations.
 
 ## Start and stop
 
 `gradlew assembleDebug` builds the test app; nothing keeps running afterwards.
-Updating from 0.5.1 keeps settings when the signing key is the same. Changing the
-application ID creates a separate app: move links with Recent → Move links.
+Earlier test builds are a separate app: move links with Recent → Move links.
 
 ## Next
 
-Settle the ID, rename once, rebuild signed, test on the phone with
-`android/store/TESTING.md`, take the store screenshots there, then upload to
-internal testing. A new personal account also needs 12 testers for 14 days of
-closed testing before production.
+The owner runs `release.ps1`, tests the signed APK on a phone, and takes the store
+screenshots there. Then create the Play record and upload to internal testing. A
+new personal account also needs 12 testers for 14 days of closed testing before
+production.

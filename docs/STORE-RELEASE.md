@@ -2,7 +2,7 @@
 
 **2026-12-25:** the candidate is Android 0.6.0 / code 9. Listing text for three
 languages is in `android/store/listing.md`, the privacy policy is
-[PRIVACY.md](PRIVACY.md). Play Console has no app record yet. Store screenshots
+[PRIVACY.md](PRIVACY.md). The application ID is `app.nfcraft`. Play Console has no app record yet. The owner builds the signed release with `android/tools/release.ps1`. Store screenshots
 must come from a real phone. The dated notes below describe 0.5.1.
 
 **2026-11-01 checkpoint:** do not create or upload the public app under the legacy

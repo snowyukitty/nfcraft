@@ -1,11 +1,7 @@
 # Play Console preparation sheet — Android 0.6.0
 
-**2026-10-09 hold:** the owner rejected tying public identity to the test website.
-Pause Create app until the new application ID is chosen and availability is
-checked. `app.nfcraft` is the recommended candidate, not an approved reservation.
-Current 0.6.0 binaries still use the legacy test ID for data compatibility;
-see [identity and migration](../../docs/ANDROID-IDENTITY.md). This supersedes
-the earlier instruction to create the public record under `best.tgs.cardwriter`.
+The application ID is **`app.nfcraft`**, chosen by the owner on 2026-12-25. It
+replaces the earlier hold; see [identity](../../docs/ANDROID-IDENTITY.md).
 
 Updated 2026-10-08. Owner reports the Personal developer account is verified and
 Create app is available. App record creation itself is not yet confirmed. Free
@@ -39,7 +35,7 @@ describes the current flow. Default language is not a territory selection.
 | Content rating | Complete IARC for the actual NFC utility; do not invent an assigned rating |
 | Financial features | No banking, lending, investment or payment feature in this binary |
 | Health / government | Not a health or government service |
-| Privacy URL | BLOCKED until policy has approved identity/contact and is publicly hosted |
+| Privacy URL | https://github.com/snowyukitty/nfcraft/blob/main/docs/PRIVACY.md |
 | Countries | Owner selection needed; do not infer from account country or the UI locale |
 
 These are preparation notes, not a record of form submission. Console questions
@@ -97,7 +93,7 @@ Follow `TESTING.md` on the signed release candidate before claiming compatibilit
 
 1. Finish public privacy/contact and actual audience/territory decisions.
 2. Back up the owner-selected upload key securely; build and verify the signed
-   AAB. Keep package `best.tgs.cardwriter`; check availability during first upload.
+   AAB. The package is `app.nfcraft`; check availability during first upload.
 3. Internal track: owner-selected testers install through Play; verify signing,
    update preservation, supported devices and the complete hardware checklist.
 4. Closed track: for a new Personal account, at least 12 testers must stay opted

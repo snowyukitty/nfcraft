@@ -3,11 +3,11 @@ plugins {
 }
 
 android {
-    namespace = "best.tgs.cardwriter"
+    namespace = "app.nfcraft"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "best.tgs.cardwriter"
+        applicationId = "app.nfcraft"
         minSdk = 21
         targetSdk = 36
         versionCode = 9

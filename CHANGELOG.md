@@ -12,6 +12,8 @@
 - An interrupted write is followed page by page, so only this app's own pages can
   be resumed. A card that fails its check stays failed for the session.
 - "Already there" now needs the same proof as a write.
+- The application ID is now `app.nfcraft`. An older test build stays a separate
+  app; move its links with Recent → Move links.
 - Adds the public privacy policy, a store listing in three languages, and
   `android/tools/pictures.py`, which reproduces the app pictures.
 - 75 Android tests and the simulator suites pass. Three rounds of independent
