@@ -1,6 +1,6 @@
 # nfcraft
 
-[English / 繁體中文 app guide](nfcraft/web/guide.html) · [Desktop repair report](reports/2026-09-06-desktop-launch/REPORT.md) · [Phone writer reliability report](reports/2026-09-16-phone-writer-reliability/REPORT.md)
+[English / 繁體中文 app guide](nfcraft/web/guide.html) · [Desktop repair report](reports/2026-09-06-desktop-launch/REPORT.md) · [Phone writer reliability report](reports/2026-09-16-phone-writer-reliability/REPORT.md) · [Phone writer hardware verification](reports/2026-09-17-phone-writer-hardware-verification/REPORT.md)
 
 Open the guide locally, or choose **Guide / 使用說明** inside the app. The **nfcraft** desktop shortcut directly opens `nfcraft-desktop.exe` as a normal Windows GUI app; PowerShell is not used at launch. The second shortcut opens the offline guide. GitHub displays HTML source; this is not a hosted public site.
 
@@ -53,7 +53,7 @@ This release adds safer legacy-data handling, stricter public exports, an occupi
 | ACS ACR1552U PC/SC adapter | Experimental source; **no physical tests**; read-only by default |
 | Desktop window / tray integration | Unsigned Windows portable build; browser/native lifecycle tested on this host; clean-machine and tray-menu visual QA outstanding |
 | Public card page and contact.vcf | Shared recipient renderer; real local Worker/D1 and narrow-browser tests pass; **not remotely deployed** |
-| Android phone writer (`android/`) | 0.5.1 single-card tool, NTAG213/215/216 local checks pass; clean install verified; current physical qualification remains pending |
+| Android phone writer (`android/`) | 0.5.1 single-card tool for NTAG213/215/216; dozens of NTAG215 cards were written by the earlier 0.2.0 build on two phones with tap-to-open confirmed, but the current build still needs its own physical check |
 | Permanent locking, password changes, arbitrary rewrites | Deliberately absent |
 | Signed installer, automatic cloud synchronization, multilingual UI, public AI chat | Not included in v0.1 |
 

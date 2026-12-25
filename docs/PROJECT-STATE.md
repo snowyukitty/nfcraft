@@ -173,6 +173,25 @@ and `android/store/` contain local drafts and exact remaining gates. No account
 was created, fee paid, key generated or app uploaded. There is no iOS app yet.
 See [session report](../reports/2026-09-29-mobile-history-brand-release/REPORT.md).
 
+## Phone writer hardware verification — Card Writer 0.2.0 (2026-09-17)
+
+The 2026-09-16 reliability fix below had never met a phone. This session built
+`51f5c18`, installed it on two phones, and closed both items that report left
+`NOT_RUN`: real `link N retries, M reconnect` lines appeared on a genuinely
+weak link and every write still finished; and tapping a written card with the
+app backgrounded opened the destination in the phone's browser on its own.
+Dozens of cards were written across both phones with no unrecovered failure.
+One real, device-specific finding: the two phones' NFC antennas sit in
+different spots on the back panel, so a card position calibrated on one did
+not work on the other until recalibrated — a hardware fact, not a defect.
+
+See the [phone writer hardware verification report](../reports/2026-09-17-phone-writer-hardware-verification/REPORT.md).
+
+Still open: the refusal paths (locked/protected/foreign card) and the
+torn-write resume path have not met real hardware — every card written so far
+started blank or already carrying this app's own record. PC/SC desktop
+hardware writing remains untouched.
+
 ## Phone writer reliability — Card Writer 0.2.0 (2026-09-16)
 
 `android/` holds Card Writer, a native single-card rewrite tool that needs no PC. It shares `nfcraft/ndef.py`'s encoder through a Java port, and `android/tools/parity.sh` diffs the two byte for byte on every run.
