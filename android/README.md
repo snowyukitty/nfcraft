@@ -48,7 +48,7 @@ It refuses unsigned archives even though jarsigner can exit zero for them.
 The fingerprint is public certificate metadata, never a password or private key.
 
 Rebuild the editorial feature graphic with
-`.venv/Scripts/python.exe android/tools/build_store_assets.py` (Pillow 12.3.0 used).
+The feature graphics in `store/` are rendered from the app's own drawings by the owner's launch kit; there is no generator here.
 This reuses the existing reviewed IconFlow icon and bundled OFL fonts.
 
 Writes one HTTPS URL to one supported NTAG213/215/216 card, verifies it by reading the whole
