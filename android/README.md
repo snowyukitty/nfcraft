@@ -47,9 +47,8 @@ bundle add `--require-signed --upload-certificate-sha256 <expected-fingerprint>`
 It refuses unsigned archives even though jarsigner can exit zero for them.
 The fingerprint is public certificate metadata, never a password or private key.
 
-Rebuild the editorial feature graphic with
-The feature graphics in `store/` are rendered from the app's own drawings by the owner's launch kit; there is no generator here.
-This reuses the existing reviewed IconFlow icon and bundled OFL fonts.
+The feature graphics in `store/` are rendered from the app's own drawings
+(`tools/pictures.py`) and its bundled typeface by the owner's launch kit.
 
 Writes one HTTPS URL to one supported NTAG213/215/216 card, verifies it by reading the whole
 advertised area back, and does it with no PC, no cable, no network and no
