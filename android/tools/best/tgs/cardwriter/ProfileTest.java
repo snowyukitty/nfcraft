@@ -86,8 +86,16 @@ public final class ProfileTest {
         List<Ndef.Step> full = Ndef.writePlan(url, original, p);
         for (int cut = 0; cut <= full.size(); cut++) {
             byte[] partial = original.clone();
-            for (int i = 0; i < cut; i++) apply(partial, full.get(i));
-            check(Ndef.recoveryMatches(partial, original, target), "Every torn prefix is attributable");
+            byte[] uid = {4, 1, 2, 3, 4, 5, 6};
+            Ndef.Recovery record = new Ndef.Recovery(uid, original, url);
+            for (int i = 0; i < cut; i++) {
+                record.attempt(full.get(i));
+                apply(partial, full.get(i));
+                // The page may have landed although its answer never came.
+                check(record.matches(uid, url, partial), "A page in doubt is attributable");
+                record.landed();
+            }
+            check(record.matches(uid, url, partial) == (cut > 0), "Every torn prefix is attributable");
             for (Ndef.Step step : Ndef.writePlan(url, partial, p)) {
                 p.assertSafePage(step.page, step.data);
                 apply(partial, step);

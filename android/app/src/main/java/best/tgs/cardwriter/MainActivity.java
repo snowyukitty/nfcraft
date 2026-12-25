@@ -58,8 +58,11 @@ import org.json.JSONException;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -93,11 +96,13 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
     private static final long SAME_CARD_MS = 3000;
 
     /**
-     * The one write this process left incomplete, and the cards it has proven.
+     * What this process knows about each card it left incomplete or that failed
+     * its proof, by UID, and the cards it has proven.
      * They outlive a recreated activity but are never saved: a card's identity
      * and contents stay in memory only.
      */
-    private static volatile Ndef.Recovery unfinished;
+    private static final Map<String, Ndef.Recovery> RECORDS =
+            Collections.synchronizedMap(new LinkedHashMap<>());
     /** The activity on screen, so a card outlived by its activity still reports somewhere. */
     private static MainActivity front;
     private static CardJob.Result undelivered;
@@ -608,18 +613,32 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
      * the app also move it to Read, so nothing is written by surprise.
      */
     private void setLink(String value, boolean toRead, Runnable after) {
-        Ndef.Recovery pending = unfinished;
-        if (pending != null && !pending.target.equals(value)) {
+        if (leavesACardUnfinished(value, false)) {
             showModal(new AlertDialog.Builder(this).setTitle(R.string.unfinished_title)
                     .setMessage(R.string.unfinished_body)
                     .setNegativeButton(R.string.keep_link, null)
                     .setPositiveButton(R.string.change_link, (d, which) -> {
-                        unfinished = null;
+                        leavesACardUnfinished(value, true);
                         commitLink(value, toRead, after);
                     }));
             return;
         }
         commitLink(value, toRead, after);
+    }
+
+    /** Cards waiting for another link than this one; forgets them when told to. */
+    private static boolean leavesACardUnfinished(String value, boolean forget) {
+        boolean found = false;
+        synchronized (RECORDS) {
+            for (Iterator<Ndef.Recovery> all = RECORDS.values().iterator(); all.hasNext(); ) {
+                Ndef.Recovery record = all.next();
+                // A card that failed its proof is remembered whatever the link is.
+                if (record.distrusted() || record.target.equals(value)) continue;
+                found = true;
+                if (forget) all.remove();
+            }
+        }
+        return found;
     }
 
     private void commitLink(String value, boolean toRead, Runnable after) {
@@ -1235,7 +1254,7 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
     CardJob.Request admit(byte[] id) {
         CardJob.Request[] job = new CardJob.Request[1];
         boolean admitted = scanGate.beginScan(() -> job[0] = new CardJob.Request(id, link, readOnly,
-                SystemClock.elapsedRealtime() < permitUntil ? permit : null, unfinished));
+                SystemClock.elapsedRealtime() < permitUntil ? permit : null, RECORDS.get(Ndef.hex(id))));
         return admitted ? job[0] : null;
     }
 
@@ -1281,7 +1300,9 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
             }
         });
         // Kept before anything can interrupt this thread or replace the screen.
-        unfinished = r.recovery;
+        String key = Ndef.hex(id);
+        if (r.recovery == null) RECORDS.remove(key);
+        else RECORDS.put(key, r.recovery);
         // Permission is for one attempt, unless the card left before it was used.
         if (r.verdict != CardJob.Verdict.MOVED) permit = null;
         boolean good = r.verdict.isVerifiedWrite() || r.verdict == CardJob.Verdict.ALREADY;
@@ -1370,7 +1391,7 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
 
     /** Test seam: process-wide card memory must not leak between test cases. */
     static void forgetSession() {
-        unfinished = null;
+        RECORDS.clear();
         undelivered = null;
         front = null;
         PROVEN.clear();

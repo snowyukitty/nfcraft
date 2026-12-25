@@ -291,59 +291,79 @@ final class Ndef {
     }
 
     /**
-     * What this app needs to recognise its own interrupted write: the card,
-     * its area before the first page was sent, and the destination. Kept in
+     * What this app remembers about one card it has not finished. Kept in
      * memory only; it holds a UID and the card's previous content.
+     *
+     * It follows the write page by page: {@code now} is what the card must
+     * hold, and at most one page is in doubt because its answer never came.
+     * Anything else on the card was put there by someone else. A staged header
+     * proves nothing: it is the same {@code 03 00 D1 01} for every writer.
      */
     static final class Recovery {
         final byte[] uid;
         final byte[] original;
         final String target;
+        private final byte[] now;
+        private int doubtAt = -1;
+        private byte[] doubt;
+        private boolean distrusted;
 
         Recovery(byte[] uid, byte[] original, String target) {
+            this(uid, original, target, original);
+        }
+
+        private Recovery(byte[] uid, byte[] original, String target, byte[] now) {
             this.uid = uid.clone();
             this.original = original.clone();
             this.target = target;
+            this.now = now.clone();
         }
 
-        boolean matches(byte[] cardUid, String destination, byte[] current, byte[] area) {
-            return Arrays.equals(uid, cardUid) && target.equals(destination)
-                    && recoveryMatches(current, original, area);
+        /** The same operation, continued from what the card holds now. */
+        Recovery resumedFrom(byte[] current) {
+            return new Recovery(uid, original, target, current);
+        }
+
+        /** Call before a page is sent. */
+        void attempt(Step step) {
+            doubtAt = (step.page - FIRST_PAGE) * 4;
+            doubt = step.data.clone();
+        }
+
+        /** Call after the card acknowledged that page. */
+        void landed() {
+            System.arraycopy(doubt, 0, now, doubtAt, 4);
+            doubtAt = -1;
+        }
+
+        /** True only when the card holds this app's own unfinished work, and some of it is there. */
+        boolean matches(byte[] cardUid, String destination, byte[] current) {
+            if (distrusted || !Arrays.equals(uid, cardUid) || !target.equals(destination)
+                    || current.length != now.length || Arrays.equals(current, original)) {
+                return false;
+            }
+            for (int i = 0; i < now.length; i += 4) {
+                if (!samePage(current, i, now, i) && !(i == doubtAt && samePage(current, i, doubt, 0))) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /** This card failed its proof. Nothing in this session makes it trusted again by itself. */
+        Recovery distrust() {
+            distrusted = true;
+            return this;
+        }
+
+        boolean distrusted() {
+            return distrusted;
         }
     }
 
-    /**
-     * True when every page of the planned region is exactly its recorded
-     * original, its target, or (commit page only) the staged header, and
-     * everything beyond is untouched. A staged header alone proves nothing: it
-     * is the same {@code 03 00 D1 01} for every destination and every writer.
-     * Port of recovery_matches() in nfcraft/ndef.py, for both NDEF layouts.
-     */
-    static boolean recoveryMatches(byte[] current, byte[] original, byte[] target) {
-        if (current.length != original.length || target.length < 8 || target.length > current.length
-                || messageOffset(original) != messageOffset(target)) {
-            return false;
-        }
-        int commitOffset = (messageOffset(target) + 1) / 4 * 4;
-        byte[] staged = Arrays.copyOfRange(target, commitOffset, commitOffset + 4);
-        staged[messageOffset(target) + 1 - commitOffset] = 0;
-        for (int i = 0; i < target.length; i += 4) {
-            if (!samePage(current, original, i) && !samePage(current, target, i)
-                    && !(i == commitOffset && Arrays.equals(staged, Arrays.copyOfRange(current, i, i + 4)))) {
-                return false;
-            }
-        }
-        for (int i = target.length; i < current.length; i++) {
-            if (current[i] != original[i]) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private static boolean samePage(byte[] a, byte[] b, int offset) {
-        for (int i = offset; i < offset + 4; i++) {
-            if (a[i] != b[i]) {
+    private static boolean samePage(byte[] a, int at, byte[] b, int from) {
+        for (int i = 0; i < 4; i++) {
+            if (a[at + i] != b[from + i]) {
                 return false;
             }
         }

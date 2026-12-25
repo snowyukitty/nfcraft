@@ -102,7 +102,7 @@ final class CardJob {
         final Tag21x.Inspection card;
         /** Offered to the operator after UNFAMILIAR; never granted here. */
         final Permit permitOnOffer;
-        /** Replaces the caller's record. Null once a card is verified. */
+        /** Replaces the caller's record for this card. Null once it is verified. */
         final Ndef.Recovery recovery;
         /** What the link cost; empty when nothing had to be repeated. */
         final String effort;
@@ -133,9 +133,13 @@ final class CardJob {
             this.needed = job.needed;
             this.readOnly = job.request.readOnly;
             this.emptyButOccupied = job.hidden;
-            boolean settled = verdict.isVerifiedWrite() || verdict == Verdict.ALREADY
-                    || verdict == Verdict.MISMATCH || verdict == Verdict.IDENTITY_CHANGED;
-            if (settled) {
+            if (verdict == Verdict.MISMATCH || verdict == Verdict.IDENTITY_CHANGED) {
+                // Forgetting a failed proof would let the next tap light the lantern.
+                Ndef.Recovery failed = job.pending != null ? job.pending : job.recordIsForThisCard()
+                        ? job.request.recovery
+                        : new Ndef.Recovery(job.before.uid, job.original, job.request.link);
+                this.recovery = failed.distrust();
+            } else if (verdict.isVerifiedWrite() || verdict == Verdict.ALREADY) {
                 // Finishing one card says nothing about another left unfinished.
                 this.recovery = job.recordIsForThisCard() ? null : job.request.recovery;
             } else {
@@ -207,6 +211,9 @@ final class CardJob {
         if (problem != null) {
             return end(Verdict.PROTECTED, problem);
         }
+        if (recordIsForThisCard() && request.recovery.distrusted() && !request.readOnly) {
+            return end(Verdict.MISMATCH, "This card failed its check earlier in this session.");
+        }
         original = tag.readArea();
         held = Ndef.decodeArea(original);
         boolean blank = Ndef.isEmpty(original, before.profile.capacity);
@@ -242,11 +249,10 @@ final class CardJob {
 
         // Resume only what this app can attribute to its own recorded
         // operation on this very card, page by page.
-        // An untouched card shows no trace of that operation, so it needs the
-        // same permission it needed the first time.
-        boolean resuming = request.recovery != null
-                && !Arrays.equals(original, request.recovery.original)
-                && request.recovery.matches(before.uid, request.link, original, area);
+        // A new permission is about what the operator just saw, so it is judged
+        // on its own and never combined with an older record.
+        boolean resuming = request.permit == null && request.recovery != null
+                && request.recovery.matches(before.uid, request.link, original);
         if (resuming) {
             content = Content.OUR_INTERRUPTED_WRITE;
         } else if (request.permit == null || !request.permit.covers(before.uid, original)) {
@@ -265,7 +271,7 @@ final class CardJob {
 
         // The record keeps the area from before the first attempt, so a card
         // torn twice still resolves against its real previous content.
-        pending = resuming ? request.recovery
+        pending = resuming ? request.recovery.resumedFrom(original)
                 : new Ndef.Recovery(before.uid, original, request.link);
 
         // Only pages that would change are sent, so the second tap after a
@@ -275,7 +281,9 @@ final class CardJob {
         listener.progress(0, plan.size());
         for (int i = 0; i < plan.size(); i++) {
             stage = Stage.WRITING;
+            pending.attempt(plan.get(i));
             tag.writePage(plan.get(i).page, plan.get(i).data);
+            pending.landed();
             if (i == plan.size() - 1) {
                 stage = Stage.COMMITTED;
             }

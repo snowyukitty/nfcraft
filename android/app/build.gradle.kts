@@ -43,7 +43,8 @@ android {
     }
     testOptions {
         unitTests.isIncludeAndroidResources = true
-        unitTests.all { it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 4).coerceIn(1, 4) }
+        // One fork: parallel ones race for Robolectric's download lock on Windows.
+        unitTests.all { it.maxParallelForks = 1 }
     }
 }
 

@@ -27,6 +27,7 @@ public final class JobTest {
             permitIsForOneCardAndOneContent(p);
             swappedCardIsNeverWritten(p);
             alreadyIsProvenToo(p);
+            othersWorkIsNeverResumed(p);
         }
         System.out.println("PASS: " + checks + " whole-presentation assertions.");
     }
@@ -101,17 +102,51 @@ public final class JobTest {
         card.memory[40] = 42; // Someone else's byte inside the region to be written.
         CardJob.Result r = tap(new Field(card), LINK, false, null, null);
         is(CardJob.Verdict.UNFAMILIAR, r.verdict); is(0, card.writes);
-        r = tap(new Field(card), LINK, false, null, new Ndef.Recovery(card.uid(), blank, LINK));
+        r = tap(new Field(card), LINK, false, null, staged(card, blank));
         is(CardJob.Verdict.UNFAMILIAR, r.verdict); is(0, card.writes);
         // The right pages on another card, or for another link, are not ours either.
         card.memory[40] = blank[40 - 16];
         is(CardJob.Verdict.UNFAMILIAR, tap(new Field(card), LINK, false, null,
-                new Ndef.Recovery(new SimCard(p, 9).uid(), blank, LINK)).verdict);
+                staged(new SimCard(p, 9), blank)).verdict);
         is(CardJob.Verdict.UNFAMILIAR, tap(new Field(card), "https://example.com/z", false, null,
-                new Ndef.Recovery(card.uid(), blank, LINK)).verdict);
+                staged(card, blank)).verdict);
         is(0, card.writes);
         is(CardJob.Verdict.FINISHED, tap(new Field(card), LINK, false, null,
-                new Ndef.Recovery(card.uid(), blank, LINK)).verdict);
+                staged(card, blank)).verdict);
+    }
+
+    /** The record of a write whose first page landed and nothing else was sent. */
+    private static Ndef.Recovery staged(SimCard card, byte[] before) {
+        Ndef.Recovery record = new Ndef.Recovery(card.uid(), before, LINK);
+        record.attempt(Ndef.writePlan(LINK, before, card.p).get(0));
+        record.landed();
+        return record;
+    }
+
+    /** Other people write cards too. Only pages this app sent can be its own work. */
+    private static void othersWorkIsNeverResumed(TagProfile p) {
+        SimCard card = new SimCard(p, 1);
+        byte[] first = Ndef.encodeArea("https://example.com/a", p, card.area());
+        System.arraycopy(first, 0, card.memory, 16, first.length);
+        int prefix = 16 + (p == TagProfile.NTAG213 ? 5 : 0) + 6;
+        is(4, (int) card.memory[prefix]);
+        card.memory[prefix] = 3; // http://, which this app does not write or recognise
+        String target = "https://example.com/b";
+        CardJob.Permit ok = tap(new Field(card), target, false, null, null).permitOnOffer;
+        card.nak = true;
+        CardJob.Result refused = tap(new Field(card), target, false, ok, null);
+        is(CardJob.Verdict.WRITE_REFUSED, refused.verdict);
+        card.nak = false; card.writes = 0;
+        byte[] theirs = Ndef.encodeArea(target, p, card.area());
+        System.arraycopy(theirs, 0, card.memory, 16, theirs.length);
+        card.memory[prefix] = 3; // http://example.com/b, from another writer
+        is(CardJob.Verdict.UNFAMILIAR, tap(new Field(card), target, false, null, refused.recovery).verdict);
+        is(0, card.writes);
+        // A newer permission is never widened by the older record.
+        CardJob.Permit newer = tap(new Field(card), target, false, null, refused.recovery).permitOnOffer;
+        System.arraycopy(first, 0, card.memory, 16, first.length); // https://example.com/a
+        is(CardJob.Verdict.OTHER_CARD, tap(new Field(card), target, false, newer, refused.recovery).verdict);
+        is(0, card.writes);
     }
 
     private static void permitIsForOneCardAndOneContent(TagProfile p) {
@@ -154,7 +189,11 @@ public final class JobTest {
         Ndef.Recovery record = new Ndef.Recovery(card.uid(), blank, LINK);
         is(CardJob.Verdict.ALREADY, tap(new Field(card), LINK, false, null, record).verdict);
         card.memory[16 + p.capacity - 1] ^= 1; // a byte this app promised to preserve
-        is(CardJob.Verdict.MISMATCH, tap(new Field(card), LINK, false, null, record).verdict);
+        CardJob.Result bad = tap(new Field(card), LINK, false, null, record);
+        is(CardJob.Verdict.MISMATCH, bad.verdict);
+        // Asking again does not make it better.
+        is(CardJob.Verdict.MISMATCH, tap(new Field(card), LINK, false, null, bad.recovery).verdict);
+        is(CardJob.Verdict.READ, tap(new Field(card), LINK, true, null, bad.recovery).verdict);
         card.memory[16 + p.capacity - 1] ^= 1;
         Field f = new Field(card);
         tap(f, LINK, false, null, null);
