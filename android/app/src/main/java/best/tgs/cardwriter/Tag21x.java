@@ -414,7 +414,15 @@ final class Tag21x {
      * are the card refusing the operation and will not read differently on a
      * second attempt.
      */
+    private boolean writeInDoubt;
+
+    /** After a failed write: false when the card is known not to have taken any of it. */
+    boolean writeInDoubt() {
+        return writeInDoubt;
+    }
+
     void writePage(int page, byte[] data) throws IOException {
+        writeInDoubt = false;
         requireSafeInspection();
         profile.assertSafePage(page, data);
         byte[] command = new byte[]{
@@ -444,6 +452,8 @@ final class Tag21x {
             }
             try {
                 proveIdentity();
+                boolean earlier = writeInDoubt;
+                writeInDoubt = true;
                 byte[] response = nfcA.transceive(command);
                 if (response != null && response.length > 0) {
                     if (response.length != 1 || (response[0] & 0xFF) > 0x0F) {
@@ -453,6 +463,9 @@ final class Tag21x {
                     if (answer == 0x0A) {
                         return;
                     }
+                    // NAK 5 is a failed EEPROM write, which may have changed
+                    // the page. Any other refusal comes before the memory.
+                    writeInDoubt = earlier || answer == 0x05;
                     if (answer != 0x01 && answer != 0x05) {
                         throw new Rejected("The card refused the write to page "
                                 + hexPage(page) + " (NAK " + answer + ").");

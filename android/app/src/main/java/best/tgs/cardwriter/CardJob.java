@@ -143,7 +143,8 @@ final class CardJob {
                 // Finishing one card says nothing about another left unfinished.
                 this.recovery = job.recordIsForThisCard() ? null : job.request.recovery;
             } else {
-                this.recovery = job.stage == Stage.UNTOUCHED ? job.request.recovery : job.pending;
+                this.recovery = job.stage == Stage.UNTOUCHED ? job.request.recovery
+                        : job.pending.changedNothing() ? null : job.pending;
             }
             this.stillUnfinished = (verdict == Verdict.MOVED || verdict == Verdict.FAILED)
                     && job.stage == Stage.UNTOUCHED && job.request.recovery != null
@@ -282,7 +283,12 @@ final class CardJob {
         for (int i = 0; i < plan.size(); i++) {
             stage = Stage.WRITING;
             pending.attempt(plan.get(i));
-            tag.writePage(plan.get(i).page, plan.get(i).data);
+            try {
+                tag.writePage(plan.get(i).page, plan.get(i).data);
+            } catch (IOException e) {
+                if (!tag.writeInDoubt()) pending.refused();
+                throw e;
+            }
             pending.landed();
             if (i == plan.size() - 1) {
                 stage = Stage.COMMITTED;

@@ -336,6 +336,16 @@ final class Ndef {
             doubtAt = -1;
         }
 
+        /** Call when the card is known not to have taken that page. */
+        void refused() {
+            doubtAt = -1;
+        }
+
+        /** Nothing this app sent can be on the card. */
+        boolean changedNothing() {
+            return doubtAt < 0 && Arrays.equals(now, original);
+        }
+
         /** True only when the card holds this app's own unfinished work, and some of it is there. */
         boolean matches(byte[] cardUid, String destination, byte[] current) {
             if (distrusted || !Arrays.equals(uid, cardUid) || !target.equals(destination)

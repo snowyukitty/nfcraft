@@ -142,6 +142,15 @@ public final class JobTest {
         card.memory[prefix] = 3; // http://example.com/b, from another writer
         is(CardJob.Verdict.UNFAMILIAR, tap(new Field(card), target, false, null, refused.recovery).verdict);
         is(0, card.writes);
+        // Even an emptied header, which looks just like this app's first page.
+        System.arraycopy(first, 0, card.memory, 16, first.length);
+        card.memory[prefix] = 3;
+        card.memory[prefix - 5] = 0;
+        ok(refused.recovery == null);
+        ok(tap(new Field(card), target, false, null, refused.recovery).verdict != CardJob.Verdict.FINISHED);
+        is(0, card.writes);
+        System.arraycopy(theirs, 0, card.memory, 16, theirs.length);
+        card.memory[prefix] = 3;
         // A newer permission is never widened by the older record.
         CardJob.Permit newer = tap(new Field(card), target, false, null, refused.recovery).permitOnOffer;
         System.arraycopy(first, 0, card.memory, 16, first.length); // https://example.com/a
