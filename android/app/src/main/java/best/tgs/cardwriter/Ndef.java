@@ -40,32 +40,56 @@ final class Ndef {
         }
     }
 
+    /** Why a link cannot be written. The screen owns the wording; this text is diagnostic. */
+    enum LinkProblem {
+        EMPTY("Enter an HTTPS destination."),
+        NOT_ASCII("Use an ASCII HTTPS URL; encode Unicode with IDNA or percent escapes."),
+        TOO_LONG("URL is too long (maximum " + MAX_URL_BYTES + " bytes)."),
+        BACKSLASH("URL contains a backslash."),
+        NOT_HTTPS("An HTTPS URL is required."),
+        FRAGMENT("An HTTPS URL without a fragment is required."),
+        LOGIN("An HTTPS URL without credentials is required."),
+        PORT("Malformed port."),
+        HOST("Use a valid ASCII DNS hostname.");
+
+        final String text;
+
+        LinkProblem(String text) {
+            this.text = text;
+        }
+    }
+
+    static String validate(String url) {
+        LinkProblem problem = problem(url);
+        return problem == null ? null : problem.text;
+    }
+
     /**
-     * Returns a human-readable problem, or null when the URL is acceptable.
+     * Returns what is wrong with a link, or null when it is acceptable.
      * Mirrors validate_https() without the production-domain checks, which
      * belong to the per-card provisioning flow rather than a rewrite tool.
      */
-    static String validate(String url) {
+    static LinkProblem problem(String url) {
         if (url == null || url.isEmpty()) {
-            return "Enter an HTTPS destination.";
+            return LinkProblem.EMPTY;
         }
         for (int i = 0; i < url.length(); i++) {
             char c = url.charAt(i);
             if (c > 127 || c < 33 || c == 127) {
-                return "Use an ASCII HTTPS URL; encode Unicode with IDNA or percent escapes.";
+                return LinkProblem.NOT_ASCII;
             }
         }
         if (url.length() > MAX_URL_BYTES) {
-            return "URL is too long (maximum " + MAX_URL_BYTES + " bytes).";
+            return LinkProblem.TOO_LONG;
         }
         if (url.indexOf('\\') >= 0) {
-            return "URL contains a backslash.";
+            return LinkProblem.BACKSLASH;
         }
         if (!url.startsWith("https://")) {
-            return "An HTTPS URL is required.";
+            return LinkProblem.NOT_HTTPS;
         }
         if (url.indexOf('#') >= 0) {
-            return "An HTTPS URL without a fragment is required.";
+            return LinkProblem.FRAGMENT;
         }
         String rest = url.substring(8);
         int cut = rest.length();
@@ -78,7 +102,7 @@ final class Ndef {
         }
         String authority = rest.substring(0, cut);
         if (authority.indexOf('@') >= 0) {
-            return "An HTTPS URL without credentials is required.";
+            return LinkProblem.LOGIN;
         }
         String host = authority;
         int colon = authority.lastIndexOf(':');
@@ -86,21 +110,26 @@ final class Ndef {
             host = authority.substring(0, colon);
             String port = authority.substring(colon + 1);
             if (port.isEmpty()) {
-                return "Malformed port.";
+                return LinkProblem.PORT;
             }
             for (int i = 0; i < port.length(); i++) {
                 if (port.charAt(i) < '0' || port.charAt(i) > '9') {
-                    return "Malformed port.";
+                    return LinkProblem.PORT;
                 }
+            }
+            // Mirrors Python's urlsplit: a port beyond 16 bits is not a URL.
+            if (port.length() > 5 && !port.matches("0*[0-9]{1,5}")
+                    || Integer.parseInt(port.replaceFirst("^0+(?=.)", "")) > 65535) {
+                return LinkProblem.PORT;
             }
         }
         host = host.toLowerCase(Locale.ROOT);
         if (host.isEmpty() || host.length() > 253) {
-            return "Use a valid ASCII DNS hostname.";
+            return LinkProblem.HOST;
         }
         for (String label : host.split("\\.", -1)) {
             if (!isDnsLabel(label)) {
-                return "Use a valid ASCII DNS hostname.";
+                return LinkProblem.HOST;
             }
         }
         return null;
@@ -175,6 +204,12 @@ final class Ndef {
         }
         profile.requireFits(area);
         return area;
+    }
+
+    /** Whole-page bytes this link needs in the layout the card already uses. */
+    static int areaLength(String url, byte[] current) {
+        int size = uriRecord(url).length + 3 + messageOffset(current);
+        return (size + 3) / 4 * 4;
     }
 
     private static int messageOffset(byte[] area) {
@@ -256,24 +291,63 @@ final class Ndef {
     }
 
     /**
-     * True when the card holds the staged first page this tool writes before
-     * the body — `03 00` followed by the target's own record header.
-     *
-     * writePlan deliberately commits a zero-length TLV first, so a card that
-     * leaves the field mid-plan is left advertising `03 00 D1 01`. That is
-     * neither a decodable record nor the factory empty TLV, so without this
-     * classifier the retry is refused as unfamiliar content — the one card the
-     * operator is most certain about. The Python engine covers the same case
-     * through recovery_matches(); this is the single-destination equivalent.
+     * What this app needs to recognise its own interrupted write: the card,
+     * its area before the first page was sent, and the destination. Kept in
+     * memory only; it holds a UID and the card's previous content.
      */
-    static boolean isOurStagedWrite(byte[] area, byte[] target) {
-        if (messageOffset(area) == 5 && messageOffset(target) == 5) {
-            // Length and D1 share page 05; byte 01 starts the next body page.
-            return area[5] == 0x03 && area[6] == 0 && area[7] == target[7];
+    static final class Recovery {
+        final byte[] uid;
+        final byte[] original;
+        final String target;
+
+        Recovery(byte[] uid, byte[] original, String target) {
+            this.uid = uid.clone();
+            this.original = original.clone();
+            this.target = target;
         }
-        return area.length >= 4 && target.length >= 4
-                && area[0] == 0x03 && area[1] == 0x00
-                && area[2] == target[2] && area[3] == target[3];
+
+        boolean matches(byte[] cardUid, String destination, byte[] current, byte[] area) {
+            return Arrays.equals(uid, cardUid) && target.equals(destination)
+                    && recoveryMatches(current, original, area);
+        }
+    }
+
+    /**
+     * True when every page of the planned region is exactly its recorded
+     * original, its target, or (commit page only) the staged header, and
+     * everything beyond is untouched. A staged header alone proves nothing: it
+     * is the same {@code 03 00 D1 01} for every destination and every writer.
+     * Port of recovery_matches() in nfcraft/ndef.py, for both NDEF layouts.
+     */
+    static boolean recoveryMatches(byte[] current, byte[] original, byte[] target) {
+        if (current.length != original.length || target.length < 8 || target.length > current.length
+                || messageOffset(original) != messageOffset(target)) {
+            return false;
+        }
+        int commitOffset = (messageOffset(target) + 1) / 4 * 4;
+        byte[] staged = Arrays.copyOfRange(target, commitOffset, commitOffset + 4);
+        staged[messageOffset(target) + 1 - commitOffset] = 0;
+        for (int i = 0; i < target.length; i += 4) {
+            if (!samePage(current, original, i) && !samePage(current, target, i)
+                    && !(i == commitOffset && Arrays.equals(staged, Arrays.copyOfRange(current, i, i + 4)))) {
+                return false;
+            }
+        }
+        for (int i = target.length; i < current.length; i++) {
+            if (current[i] != original[i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean samePage(byte[] a, byte[] b, int offset) {
+        for (int i = offset; i < offset + 4; i++) {
+            if (a[i] != b[i]) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

@@ -47,6 +47,9 @@ cp "$root/app/src/main/java/best/tgs/cardwriter/RecentUrls.java" "$out/src/best/
 cp "$here/best/tgs/cardwriter/HistoryTest.java" "$out/src/best/tgs/cardwriter/"
 cp "$root/app/src/main/java/best/tgs/cardwriter/TagProfile.java" "$out/src/best/tgs/cardwriter/"
 cp "$here/best/tgs/cardwriter/ProfileTest.java" "$out/src/best/tgs/cardwriter/"
+cp "$root/app/src/main/java/best/tgs/cardwriter/CardJob.java" "$out/src/best/tgs/cardwriter/"
+cp "$here/best/tgs/cardwriter/JobTest.java" "$out/src/best/tgs/cardwriter/"
+cp "$root/app/src/test/java/best/tgs/cardwriter/SimCard.java" "$out/src/best/tgs/cardwriter/"
 mkdir -p "$out/src/android/nfc/tech"
 cp "$here/stub/android/nfc/tech/NfcA.java" "$out/src/android/nfc/tech/"
 
@@ -56,6 +59,8 @@ cp "$here/stub/android/nfc/tech/NfcA.java" "$out/src/android/nfc/tech/"
     "$out/src/best/tgs/cardwriter/TagProfile.java" \
     "$out/src/best/tgs/cardwriter/ProfileTest.java" \
     "$out/src/best/tgs/cardwriter/Tag21x.java" \
+    "$out/src/best/tgs/cardwriter/CardJob.java" \
+    "$out/src/best/tgs/cardwriter/JobTest.java" \
     "$out/src/best/tgs/cardwriter/Harness.java" \
     "$out/src/best/tgs/cardwriter/PlanTest.java" \
     "$out/src/best/tgs/cardwriter/LinkTest.java" \
@@ -71,8 +76,15 @@ if ! diff -u "$out/python.txt" "$out/java.txt"; then
 fi
 echo "PASS: the Android encoder matches nfcraft/ndef.py byte for byte."
 
-"$java" -cp "$out/classes" best.tgs.cardwriter.PlanTest
-"$java" -cp "$out/classes" best.tgs.cardwriter.LinkTest
-"$java" -cp "$out/classes" best.tgs.cardwriter.HistoryTest
-
-"$java" -cp "$out/classes" best.tgs.cardwriter.ProfileTest
+# The remaining checks do not depend on each other, so they run side by side.
+status=0
+pids=()
+for check in PlanTest LinkTest HistoryTest ProfileTest JobTest; do
+    "$java" -cp "$out/classes" "best.tgs.cardwriter.$check" > "$out/$check.txt" 2>&1 &
+    pids+=("$!:$check")
+done
+for entry in "${pids[@]}"; do
+    wait "${entry%%:*}" || { status=1; echo "FAIL: ${entry##*:}" >&2; }
+    cat "$out/${entry##*:}.txt"
+done
+exit "$status"

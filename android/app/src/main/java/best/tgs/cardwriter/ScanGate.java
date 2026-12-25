@@ -20,6 +20,8 @@ final class ScanGate {
         running = true;
         return true;
     }
+    /** True while any card operation in this process is still closing. */
+    static boolean busy() { return PROCESS_OPERATION.get(); }
     synchronized void finishScan() {
         if (running) {
             running = false;

@@ -54,9 +54,26 @@ final class Tag21x {
     }
 
     /** A card that answered, and said no. Never retried: the answer will not change. */
-    private static final class Rejected extends IOException {
+    static final class Rejected extends IOException {
         Rejected(String detail) {
             super(detail);
+        }
+    }
+
+    /**
+     * After a reconnect, the tag in the field was not the one inspected.
+     * Never retried: nothing more is sent to the card that answered instead.
+     */
+    static final class IdentityLost extends IOException {
+        IdentityLost() {
+            super("a different card answered after reconnecting");
+        }
+    }
+
+    /** A reconnect landed inside an inspection, so its reads may span two cards. */
+    private static final class ConnectionChanged extends IOException {
+        ConnectionChanged() {
+            super("The connection was re-established during the inspection.");
         }
     }
 
@@ -144,6 +161,17 @@ final class Tag21x {
     private final NfcA nfcA;
     private TagProfile profile;
     private boolean safeInspection;
+
+    /** What the first complete inspection of this presentation proved, on one connection. */
+    private Inspection baseline;
+    /**
+     * Counts connections. A reconnect reaches whatever tag is in the field,
+     * which need not be the one inspected, so nothing but identity reads is
+     * sent on a new connection until {@link #proveIdentity()} has matched it.
+     */
+    private int generation;
+    private int provenGeneration = -1;
+    private boolean identityLost;
 
     /** Pages per FAST_READ. Halved when the link will not carry the answer. */
     private int fastReadPages;
@@ -245,24 +273,52 @@ final class Tag21x {
      * unknown chip is never probed at addresses that may mean something else.
      */
     Inspection inspect() throws IOException, Refusal {
+        for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
+            try {
+                return inspectOnce();
+            } catch (ConnectionChanged restart) {
+                // What was read before the reconnect may belong to a card that
+                // has left. Start again from GET_VERSION.
+            }
+        }
+        throw new IOException("The inspection was interrupted by reconnects every time.");
+    }
+
+    private Inspection inspectOnce() throws IOException, Refusal {
         safeInspection = false;
         profile = null;
-        byte[] version = exchange(new byte[]{0x60}, 8);
+        byte[] version = exchange(new byte[]{0x60}, 8, VERSION_READ);
+        int start = generation;
         TagProfile identified = TagProfile.identify(version);
         if (identified == null) {
             throw new Refusal("Unsupported tag",
                     "GET_VERSION does not match NTAG213/215/216. No memory pages were read.");
         }
-        byte[] head = read(0x00);
-        byte[] tail = read(identified.dynamicLockPage);
+        byte[] head = exchange(new byte[]{0x30, 0x00}, 16, IDENTITY_READ);
+        byte[] tail = exchange(new byte[]{0x30, (byte) identified.dynamicLockPage}, 16, IDENTITY_READ);
+        if (generation != start) {
+            throw new ConnectionChanged();
+        }
+        Inspection inspection = parse(identified, version, head, tail);
+        if (baseline == null) {
+            baseline = inspection;
+        }
+        // A later inspection is a comparison: it proves this connection only
+        // when it equals the first one.
+        provenGeneration = inspection.sameAs(baseline) ? generation : -1;
+        profile = identified;
+        safeInspection = inspection.unsafe() == null;
+        return inspection;
+    }
 
+    private static Inspection parse(TagProfile identified, byte[] version, byte[] head, byte[] tail) {
         byte[] uid = new byte[7];
         System.arraycopy(head, 0, uid, 0, 3);
         System.arraycopy(head, 4, uid, 3, 4);
 
         boolean validBcc = head[3] == (byte) (0x88 ^ head[0] ^ head[1] ^ head[2])
                 && head[8] == (byte) (head[4] ^ head[5] ^ head[6] ^ head[7]);
-        Inspection inspection = new Inspection(
+        return new Inspection(
                 identified, validBcc, version,
                 uid,
                 Arrays.copyOfRange(head, 12, 16),
@@ -270,9 +326,38 @@ final class Tag21x {
                 Arrays.copyOfRange(tail, 0, 3),
                 Arrays.copyOfRange(tail, 4, 8),
                 Arrays.copyOfRange(tail, 8, 12));
-        profile = identified;
-        safeInspection = inspection.unsafe() == null;
-        return inspection;
+    }
+
+    /**
+     * Proves, on the current connection, that the tag is still the inspected
+     * one. The first difference ends the presentation. A check that cannot
+     * finish throws a retryable error, so it never authorizes anything.
+     */
+    private void proveIdentity() throws IOException {
+        if (identityLost) {
+            throw new IdentityLost();
+        }
+        if (baseline == null) {
+            throw new IOException("A complete inspection is required first.");
+        }
+        if (provenGeneration == generation) {
+            return;
+        }
+        byte[] version = once(new byte[]{0x60}, 8);
+        require(Arrays.equals(version, baseline.version));
+        byte[] head = once(new byte[]{0x30, 0x00}, 16);
+        byte[] seen = {head[0], head[1], head[2], head[4], head[5], head[6], head[7]};
+        require(Arrays.equals(seen, baseline.uid));
+        byte[] tail = once(new byte[]{0x30, (byte) baseline.profile.dynamicLockPage}, 16);
+        require(parse(baseline.profile, version, head, tail).sameAs(baseline));
+        provenGeneration = generation;
+    }
+
+    private void require(boolean same) throws IdentityLost {
+        if (!same) {
+            identityLost = true;
+            throw new IdentityLost();
+        }
     }
 
     /**
@@ -290,6 +375,8 @@ final class Tag21x {
                 byte[] area = fastReadArea(fastReadPages);
                 readPath = "FAST_READ " + fastReadPages + "p";
                 return area;
+            } catch (IdentityLost e) {
+                throw e;
             } catch (IOException e) {
                 fastReadPages /= 2;
             }
@@ -348,12 +435,15 @@ final class Tag21x {
                     if (pageHolds(page, data)) {
                         return;
                     }
+                } catch (IdentityLost e) {
+                    throw e;
                 } catch (IOException e) {
                     last = e;
                     continue;
                 }
             }
             try {
+                proveIdentity();
                 byte[] response = nfcA.transceive(command);
                 if (response != null && response.length > 0) {
                     if (response.length != 1 || (response[0] & 0xFF) > 0x0F) {
@@ -379,7 +469,7 @@ final class Tag21x {
                 }
                 last = new IOException("Page " + hexPage(page) + " did not take the write"
                         + " (no acknowledgement, and the page read back differently).");
-            } catch (Rejected e) {
+            } catch (Rejected | IdentityLost e) {
                 throw e;
             } catch (IOException e) {
                 last = e;
@@ -398,7 +488,8 @@ final class Tag21x {
 
     /** One unretried look at a page, used to settle what a lost answer meant. */
     private boolean pageHolds(int page, byte[] data) throws IOException {
-        byte[] echo = readOnce(page);
+        proveIdentity();
+        byte[] echo = once(new byte[]{0x30, (byte) page}, 16);
         for (int i = 0; i < 4; i++) {
             if (echo[i] != data[i]) {
                 return false;
@@ -412,16 +503,17 @@ final class Tag21x {
         return exchange(new byte[]{0x30, (byte) page}, 16);
     }
 
-    private byte[] readOnce(int page) throws IOException {
+    /** A single unretried exchange with an exact answer length. */
+    private byte[] once(byte[] command, int expected) throws IOException {
         byte[] r;
         try {
-            r = nfcA.transceive(new byte[]{0x30, (byte) page});
+            r = nfcA.transceive(command);
         } catch (RuntimeException e) {
             throw new IOException(describe(e));
         }
-        if (r == null || r.length != 16) {
-            throw new IOException("READ of page " + hexPage(page) + " returned "
-                    + (r == null ? 0 : r.length) + " bytes, not 16.");
+        if (r == null || r.length != expected) {
+            throw new IOException("The card answered " + (r == null ? 0 : r.length)
+                    + " bytes where " + expected + " were expected.");
         }
         return r;
     }
@@ -436,6 +528,21 @@ final class Tag21x {
      * the caller, not here.
      */
     private byte[] exchange(byte[] command, int expected) throws IOException {
+        return exchange(command, expected, MEMORY_READ);
+    }
+
+    /** NDEF reads: the connection must be proven to reach the inspected card. */
+    private static final int MEMORY_READ = 0;
+    /** GET_VERSION: may open an inspection on any connection. */
+    private static final int VERSION_READ = 1;
+    /** Head and lock pages: must use the connection that answered GET_VERSION. */
+    private static final int IDENTITY_READ = 2;
+
+    private byte[] exchange(byte[] command, int expected, int kind) throws IOException {
+        if (identityLost) {
+            throw new IdentityLost();
+        }
+        int start = generation;
         IOException last = null;
         for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
             if (attempt > 0) {
@@ -445,7 +552,13 @@ final class Tag21x {
                     continue;
                 }
             }
+            if (kind == IDENTITY_READ && generation != start) {
+                throw new ConnectionChanged();
+            }
             try {
+                if (kind == MEMORY_READ) {
+                    proveIdentity();
+                }
                 byte[] r = nfcA.transceive(command);
                 if (r == null) {
                     r = EMPTY;
@@ -456,6 +569,8 @@ final class Tag21x {
                     continue;
                 }
                 return r;
+            } catch (IdentityLost e) {
+                throw e;
             } catch (IOException e) {
                 last = e;
             } catch (RuntimeException e) {
@@ -489,6 +604,7 @@ final class Tag21x {
             return false;
         }
         applyTimeout();
+        generation++;
         reconnects++;
         return true;
     }

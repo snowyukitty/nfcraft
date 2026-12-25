@@ -10,8 +10,8 @@ android {
         applicationId = "best.tgs.cardwriter"
         minSdk = 21
         targetSdk = 36
-        versionCode = 8
-        versionName = "0.5.1"
+        versionCode = 9
+        versionName = "0.6.0"
     }
 
     val signingValues = listOf("NFCRAFT_UPLOAD_STORE_FILE", "NFCRAFT_UPLOAD_STORE_PASSWORD",
@@ -43,6 +43,7 @@ android {
     }
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        unitTests.all { it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 4).coerceIn(1, 4) }
     }
 }
 

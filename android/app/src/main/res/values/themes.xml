@@ -4,9 +4,16 @@
          status bar) sit on paper rather than fighting it. -->
     <style name="Paper" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">#FFF4DE</item>
-        <item name="android:statusBarColor">#262019</item>
-        <item name="android:navigationBarColor">#262019</item>
+        <item name="android:statusBarColor">#271F19</item>
+        <item name="android:navigationBarColor">#271F19</item>
+        <item name="android:alertDialogTheme">@style/PaperDialog</item>
         <item name="android:colorAccent">#214B40</item>
         <item name="android:textColorHighlight">#FFD64A</item>
+    </style>
+    <style name="PaperDialog" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialog_paper</item>
+        <item name="android:colorAccent">#214B40</item>
+        <item name="android:textColorPrimary">#271F19</item>
+        <item name="android:textColorSecondary">#5B5048</item>
     </style>
 </resources>

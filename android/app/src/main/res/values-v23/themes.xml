@@ -3,8 +3,9 @@
     <style name="Paper" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">#FFF4DE</item>
         <item name="android:statusBarColor">#FFF4DE</item>
-        <item name="android:navigationBarColor">#262019</item>
+        <item name="android:navigationBarColor">#271F19</item>
         <item name="android:windowLightStatusBar">true</item>
+        <item name="android:alertDialogTheme">@style/PaperDialog</item>
         <item name="android:colorAccent">#214B40</item>
         <item name="android:textColorHighlight">#FFD64A</item>
     </style>

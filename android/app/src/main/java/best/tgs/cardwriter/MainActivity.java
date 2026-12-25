@@ -1,53 +1,77 @@
 package best.tgs.cardwriter;
 
+import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
-import android.content.ActivityNotFoundException;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
 import android.content.res.Configuration;
+import android.graphics.Insets;
+import android.graphics.Typeface;
 import android.media.AudioManager;
 import android.media.ToneGenerator;
+import android.net.Uri;
 import android.nfc.NfcAdapter;
 import android.nfc.Tag;
 import android.nfc.tech.NfcA;
-import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.provider.Settings;
 import android.text.Editable;
+import android.text.Html;
+import android.text.InputType;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.TextUtils;
 import android.text.TextWatcher;
+import android.text.style.StyleSpan;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.PopupMenu;
+import android.widget.RadioButton;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
-import android.widget.LinearLayout;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 
 import org.json.JSONArray;
 import org.json.JSONException;
 
-import java.io.IOException;
-import java.util.Arrays;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
- * One screen that rewrites one card at a time.
+ * One screen that writes one card at a time.
  *
  * Reader mode is the whole reason this is a native app: while this activity is
  * in the foreground it owns the NFC field, so the system tag viewer never sees
  * a card and cannot steal the scan the way it does from a browser tab.
  *
- * The result is carried by the hero card's fill, not by a line of text. From
- * arm's length, on a bench, that colour is the whole message.
+ * This class shows a {@link CardJob.Result}; it never decides whether a card
+ * was written. Every control that could change what a tap does goes through
+ * {@link ScanGate}, so a running card always finishes the job it started with.
  */
 public final class MainActivity extends Activity implements NfcAdapter.ReaderCallback {
 
@@ -58,210 +82,851 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
     private static final String KEY_RECENT = "recent_urls_v1";
 
     /**
-     * Where the current batch of cards points. This is only the starting value:
-     * whatever is in the field is what gets written, and an edit is saved and
-     * restored on the next launch. Fresh installs require an explicit destination.
-     */
-    private static final String DEFAULT_URL = "";
-
-    /**
-     * Wooden cards couple weakly and a whole plan — inspect, full read, up to
-     * fifty page writes, full readback, re-inspect — runs while the platform
-     * keeps polling the tag. At the old 250 ms the poll lands in the middle of
-     * that and the write tears; the operator sees "card moved" for a card that
-     * never left the phone.
+     * Wooden cards couple weakly and a whole plan (inspect, full read, page
+     * writes, full readback, re-inspect) runs while the platform keeps polling
+     * the tag. At 250 ms the poll lands in the middle of that and the write
+     * tears; the operator sees "card moved" for a card that never left.
      */
     private static final int PRESENCE_CHECK_MS = 2000;
+    private static final long PERMIT_MS = 60_000;
+    /** A card wobbling on the phone right after success is checked quietly. */
+    private static final long SAME_CARD_MS = 3000;
 
-    /** A blank slip, so the receipt card keeps its place between cards. */
-    private static final String RESTING_RECEIPT = "uid    —\nheld   —";
-
-    private static final int SOUND_NONE = 0;
-    private static final int SOUND_WRITTEN = 1;
-    private static final int SOUND_VERIFIED = 2;
-    private static final int SOUND_FAIL = 3;
-
-    /** How far into the write plan a card got, for honest failure copy. */
-    private static final int STAGE_UNTOUCHED = 0;
-    private static final int STAGE_WRITING = 1;
-    private static final int STAGE_COMMITTED = 2;
+    /**
+     * The one write this process left incomplete, and the cards it has proven.
+     * They outlive a recreated activity but are never saved: a card's identity
+     * and contents stay in memory only.
+     */
+    private static volatile Ndef.Recovery unfinished;
+    private static final Set<String> PROVEN = Collections.synchronizedSet(new LinkedHashSet<>());
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ScanGate scanGate = new ScanGate();
-    private boolean destroyed;
-    private String pendingSharedUrl;
+    private final Runnable expirePermit = this::expirePermit;
+    private final BroadcastReceiver adapterChanges = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            refreshReader();
+        }
+    };
 
-    private EditText url;
-    private TextView urlProblem;
+    private View root;
+    private View stage;
+    private Look.Ground ground;
+    private StageView stageView;
+    private View status;
     private TextView headline;
     private TextView detail;
-    private TextView counter;
+    private View linkTag;
+    private TextView linkLabel;
+    private TextView linkShown;
+    private EditText url;
+    private TextView urlProblem;
+    private TextView done;
+    private TextView primary;
+    private TextView quiet;
+    private View linkActions;
+    private View readActions;
+    private View tally;
+    private TextView details;
     private TextView evidence;
-    private View destinationCard;
-    private View stage;
-    private View inspectOnly;
-    private View allowUnknown;
-    private TextView inspectOnlyState;
-    private TextView allowUnknownState;
-    private TextView inspectOnlyTitle;
-    private TextView allowUnknownTitle;
+    private RadioButton modeWrite;
+    private RadioButton modeRead;
 
     private SharedPreferences prefs;
     private RecentUrls recentUrls;
-    private TextView recentButton;
-    private volatile long historyRevision;
     private ToneGenerator tones;
     private Vibrator vibrator;
+    private boolean destroyed;
+    private String pendingSharedUrl;
 
-    // Views may only be read on the UI thread, and onTagDiscovered is a binder
-    // callback. These are the snapshot the NFC path is allowed to see.
-    private volatile String targetUrl = "";
-    private volatile boolean inspectOnlyNow;
-    private volatile boolean allowUnknownNow;
+    // The NFC callback is a binder thread and may not read a View. These are
+    // what it is allowed to see; they change only while no card is running.
+    private volatile String link = "";
+    private volatile boolean readOnly;
+    private volatile CardJob.Permit permit;
+    private volatile long permitUntil;
+    private volatile long historyRevision;
 
-    private volatile int writeStage = STAGE_UNTOUCHED;
-    private int written;
-
-    /** What one card presentation produced. */
-    private static final class Outcome {
-        final int fill;
-        final String headline;
-        final String detail;
-        final String evidence;
-        final int sound;
-
-        Outcome(int fill, String headline, String detail, String evidence, int sound) {
-            this.fill = fill;
-            this.headline = headline;
-            this.detail = detail;
-            this.evidence = evidence;
-            this.sound = sound;
-        }
-    }
+    private volatile Scene scene = Scene.NO_LINK;
+    private CardJob.Result result;
+    private CardJob.Permit offered;
+    private int done0;
+    private int total0;
+    private boolean editing;
+    private boolean newLink;
+    private boolean showingDetails;
+    private Object backCallback;
+    private volatile byte[] lastCard;
+    private volatile long lastCardAt;
 
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_main);
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-
-        url = findViewById(R.id.url);
-        urlProblem = findViewById(R.id.urlProblem);
-        headline = findViewById(R.id.headline);
-        detail = findViewById(R.id.detail);
-        counter = findViewById(R.id.counter);
-        evidence = findViewById(R.id.evidence);
-        destinationCard = findViewById(R.id.destinationCard);
-        stage = findViewById(R.id.stage);
-        inspectOnly = findViewById(R.id.inspectOnly);
-        allowUnknown = findViewById(R.id.allowUnknown);
-        inspectOnlyState = findViewById(R.id.inspectOnlyState);
-        allowUnknownState = findViewById(R.id.allowUnknownState);
-        inspectOnlyTitle = findViewById(R.id.inspectOnlyTitle);
-        allowUnknownTitle = findViewById(R.id.allowUnknownTitle);
-
         prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        loadRecentUrls();
-        recentButton = findViewById(R.id.recentUrls);
-        updateRecentButton();
-        vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
-
-        dress();
-        adaptControls();
-
-        String saved = prefs.getString(KEY_URL, DEFAULT_URL);
-        url.setText(saved.isEmpty() ? DEFAULT_URL : saved);
-        setToggle(inspectOnly, inspectOnlyState, prefs.getBoolean(KEY_INSPECT, false), Nb.SKY);
+        // Earlier versions had a session-wide overwrite switch. It must not return.
         prefs.edit().remove(KEY_ALLOW).apply();
-        setToggle(allowUnknown, allowUnknownState, false, Nb.TERRACOTTA);
-        snapshot();
-
-        url.addTextChangedListener(new TextWatcher() {
-            public void beforeTextChanged(CharSequence s, int a, int b, int c) {
-            }
-
-            public void onTextChanged(CharSequence s, int a, int b, int c) {
-            }
-
-            public void afterTextChanged(Editable s) {
-                String value = s.toString().trim();
-                prefs.edit().putString(KEY_URL, value).apply();
-                snapshot();
-                showUrlProblem(value);
-            }
-        });
-
-        findViewById(R.id.saveUrl).setOnClickListener(v -> saveDestination());
-        url.setOnEditorActionListener((v, action, event) -> {
-            if (action != EditorInfo.IME_ACTION_DONE) return false;
-            saveDestination();
-            return true;
-        });
-        recentButton.setOnClickListener(v -> showRecentUrls());
-        findViewById(R.id.privacy).setOnClickListener(v -> showModal(new AlertDialog.Builder(this)
-                .setTitle(R.string.privacy_title).setMessage(R.string.privacy_body)
-                .setPositiveButton(android.R.string.ok, null)));
-        findViewById(R.id.help).setOnClickListener(v -> showModal(new AlertDialog.Builder(this)
-                .setTitle(R.string.help_title).setMessage(R.string.help_body)
-                .setNeutralButton(R.string.email_support, (d, which) -> emailSupport())
-                .setPositiveButton(android.R.string.ok, null)));
-        findViewById(R.id.nfcSettings).setOnClickListener(v -> {
-            try {
-                startActivity(new Intent(Settings.ACTION_NFC_SETTINGS));
-            } catch (ActivityNotFoundException e) {
-                Toast.makeText(this, R.string.settings_unavailable, Toast.LENGTH_LONG).show();
-            }
-        });
-
-        inspectOnly.setOnClickListener(v -> {
-            boolean next = !inspectOnlyNow;
-            prefs.edit().putBoolean(KEY_INSPECT, next).apply();
-            setToggle(inspectOnly, inspectOnlyState, next, Nb.SKY);
-            snapshot();
-        });
-        allowUnknown.setOnClickListener(v -> {
-            boolean next = !allowUnknownNow;
-            if (!next) {
-                setToggle(allowUnknown, allowUnknownState, false, Nb.TERRACOTTA);
-            } else {
-                showModal(new AlertDialog.Builder(this)
-                        .setTitle(R.string.overwrite_title).setMessage(R.string.overwrite_body)
-                        .setNegativeButton(android.R.string.cancel, null)
-                        .setPositiveButton(R.string.enable_overwrite, (dialog, which) ->
-                                setToggle(allowUnknown, allowUnknownState, true, Nb.TERRACOTTA)));
-            }
-        });
-
-        showUrlProblem(targetUrl);
-        paint(Nb.PAPER, "Starting", "", null);
+        vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+        loadRecentUrls();
+        link = prefs.getString(KEY_URL, "").trim();
+        readOnly = prefs.getBoolean(KEY_INSPECT, false);
+        build();
+        rest();
+        if (state != null && state.containsKey("draft")) {
+            beginEdit(state.getString("draft"));
+        }
         // An external share is a proposal, never an instruction to write or open a URL.
-        if (savedInstanceState != null && savedInstanceState.containsKey("shared_url")) {
-            pendingSharedUrl = savedInstanceState.getString("shared_url");
+        if (state != null && state.containsKey("shared_url")) {
+            pendingSharedUrl = state.getString("shared_url");
             confirmSharedUrl();
-        } else if (savedInstanceState == null) {
+        } else if (state == null) {
             acceptShare(getIntent());
         }
     }
 
-    @Override public void onConfigurationChanged(Configuration configuration) {
-        super.onConfigurationChanged(configuration);
-        adaptControls();
+    // ---- Screen ---------------------------------------------------------
+
+    /** Inflates for the current shape of the window and draws what is true now. */
+    private void build() {
+        setContentView(R.layout.activity_main);
+        root = findViewById(R.id.root);
+        stage = findViewById(R.id.stage);
+        stageView = findViewById(R.id.scene);
+        status = findViewById(R.id.status);
+        headline = findViewById(R.id.headline);
+        detail = findViewById(R.id.detail);
+        linkTag = findViewById(R.id.linkTag);
+        linkLabel = findViewById(R.id.linkLabel);
+        linkShown = findViewById(R.id.linkShown);
+        url = findViewById(R.id.url);
+        urlProblem = findViewById(R.id.urlProblem);
+        done = findViewById(R.id.saveUrl);
+        primary = findViewById(R.id.primaryAction);
+        quiet = findViewById(R.id.quietAction);
+        linkActions = findViewById(R.id.linkActions);
+        readActions = findViewById(R.id.readActions);
+        tally = findViewById(R.id.tally);
+        details = findViewById(R.id.details);
+        evidence = findViewById(R.id.evidence);
+        modeWrite = findViewById(R.id.modeWrite);
+        modeRead = findViewById(R.id.modeRead);
+
+        boolean landscape = findViewById(R.id.stageScroll) != null;
+        ground = new Look.Ground(this, !landscape);
+        stage.setBackground(ground);
+        linkTag.setBackground(new Look.Tag(this));
+        evidence.setBackground(Look.rounded(this, Look.PAPER, 14));
+        for (int id : new int[]{R.id.brandTitle, R.id.headline, R.id.counter, R.id.modeWrite, R.id.modeRead}) {
+            ((TextView) findViewById(id)).setTypeface(Look.bold(this));
+        }
+        for (TextView text : new TextView[]{detail, linkLabel, urlProblem, evidence}) {
+            text.setTypeface(Look.body(this));
+        }
+        url.setTypeface(Look.mono(this));
+        url.setBackgroundTintList(ColorStateList.valueOf(0xFF8A7A69));
+        // singleLine and wrapping are exclusive in XML; an address should wrap, not hide.
+        url.setSingleLine(true);
+        url.setHorizontallyScrolling(false);
+        url.setMaxLines(6);
+        Look.primary(done);
+        Look.primary(primary);
+        for (int id : new int[]{R.id.quietAction, R.id.pasteUrl, R.id.recentUrls, R.id.openLink,
+                R.id.copyLink, R.id.shareLink, R.id.details}) {
+            Look.quiet(findViewById(id));
+        }
+        Look.unbounded(findViewById(R.id.help));
+        Look.unbounded(findViewById(R.id.more));
+        for (RadioButton half : new RadioButton[]{modeWrite, modeRead}) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                half.setCompoundDrawableTintList(getColorStateList(R.color.mode_text));
+            }
+        }
+        adapt(landscape);
+
+        linkTag.setOnClickListener(v -> beginEdit(null));
+        done.setOnClickListener(v -> finishEdit());
+        url.setOnEditorActionListener((v, action, event) -> {
+            if (action != EditorInfo.IME_ACTION_DONE) return false;
+            finishEdit();
+            return true;
+        });
+        url.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+
+            public void onTextChanged(CharSequence s, int a, int b, int c) { }
+
+            public void afterTextChanged(Editable s) {
+                if (editing) describeDraft(false);
+            }
+        });
+        findViewById(R.id.pasteUrl).setOnClickListener(v -> paste());
+        findViewById(R.id.recentUrls).setOnClickListener(v -> showRecentUrls());
+        findViewById(R.id.openLink).setOnClickListener(v -> openHeldLink());
+        findViewById(R.id.copyLink).setOnClickListener(v -> copyHeldLink());
+        findViewById(R.id.shareLink).setOnClickListener(v -> shareHeldLink());
+        findViewById(R.id.help).setOnClickListener(v -> showGuide());
+        findViewById(R.id.more).setOnClickListener(this::showMore);
+        details.setOnClickListener(v -> {
+            showingDetails = !showingDetails;
+            evidence.setVisibility(showingDetails ? View.VISIBLE : View.GONE);
+        });
+        stageView.setOnClickListener(v -> stageView.replay());
+        modeWrite.setOnClickListener(v -> chooseMode(false));
+        modeRead.setOnClickListener(v -> chooseMode(true));
+        root.setOnApplyWindowInsetsListener((v, insets) -> applyInsets(insets));
+        root.requestApplyInsets();
     }
 
-    private void adaptControls() {
-        Configuration configuration = getResources().getConfiguration();
-        boolean stacked = configuration.fontScale > 1.3f || configuration.screenWidthDp < 360;
-        LinearLayout controls = findViewById(R.id.modeControls);
-        controls.setOrientation(stacked ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
-        findViewById(R.id.modeSpacer).setVisibility(stacked ? View.GONE : View.VISIBLE);
-        for (View control : new View[]{inspectOnly, allowUnknown}) {
-            LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) control.getLayoutParams();
-            params.width = stacked ? LinearLayout.LayoutParams.MATCH_PARENT : 0;
-            params.weight = stacked ? 0 : 1;
-            params.bottomMargin = stacked && control == inspectOnly ? Nb.dp(this, 12) : 0;
-            control.setLayoutParams(params);
+    /** Large text gets the room; the drawing gives it up. */
+    private void adapt(boolean landscape) {
+        Configuration c = getResources().getConfiguration();
+        boolean large = c.fontScale > 1.3f;
+        ViewGroup.LayoutParams size = stageView.getLayoutParams();
+        if (large) size.height = Look.dp(this, landscape ? 84 : 124);
+        else if (!landscape) size.height = Look.dp(this, Math.max(160, Math.min(320, c.screenHeightDp * 0.32f)));
+        stageView.setLayoutParams(size);
+        boolean stacked = large || c.screenWidthDp < 340;
+        for (View row : new View[]{linkActions, readActions}) {
+            ((LinearLayout) row).setOrientation(stacked ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        }
+        int side = Look.dp(this, c.screenWidthDp < 340 ? 16 : 20);
+        // On a wide window the paper stays a readable width; the colour does not stop.
+        if (!landscape && c.screenWidthDp > 600) side = Look.dp(this, (c.screenWidthDp - 560) / 2f);
+        View panel = findViewById(R.id.panel);
+        panel.setPadding(side, panel.getPaddingTop(), side, panel.getPaddingBottom());
+        View modes = findViewById(R.id.modeControls);
+        ViewGroup.MarginLayoutParams margins = (ViewGroup.MarginLayoutParams) modes.getLayoutParams();
+        margins.setMarginStart(side);
+        margins.setMarginEnd(side);
+        for (RadioButton half : new RadioButton[]{modeWrite, modeRead}) {
+            if (large) {
+                half.setCompoundDrawablesRelative(null, null, null, null);
+                half.setPadding(Look.dp(this, 6), half.getPaddingTop(), Look.dp(this, 6), half.getPaddingBottom());
+                half.setGravity(android.view.Gravity.CENTER);
+            } else {
+                // A start drawable sticks to the edge, so centre the icon and word as one.
+                half.addOnLayoutChangeListener((v, l, top, right, b, ol, ot, or, ob) -> {
+                    float word = half.getPaint().measureText(half.getText().toString());
+                    int start = Math.max(Look.dp(this, 8), Math.round((right - l - word - Look.dp(this, 32)) / 2));
+                    if (start != half.getPaddingStart()) half.post(() -> half.setPaddingRelative(
+                            start, half.getPaddingTop(), 0, half.getPaddingBottom()));
+                });
+            }
         }
     }
+
+    /**
+     * From Android 15 the window is always edge to edge, so the colour runs
+     * under the bars and only the content steps back. Before that the system
+     * already insets the content and these values are zero.
+     */
+    private WindowInsets applyInsets(WindowInsets insets) {
+        int left, top, right, bottom;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Insets bars = insets.getInsets(WindowInsets.Type.systemBars()
+                    | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+            left = bars.left; top = bars.top; right = bars.right; bottom = bars.bottom;
+        } else {
+            left = insets.getSystemWindowInsetLeft();
+            top = insets.getSystemWindowInsetTop();
+            right = insets.getSystemWindowInsetRight();
+            bottom = insets.getSystemWindowInsetBottom();
+        }
+        boolean landscape = findViewById(R.id.stageScroll) != null;
+        root.setPadding(landscape ? 0 : left, 0, right, bottom);
+        stage.setPadding(landscape ? left : 0, top, 0, stage.getPaddingBottom());
+        if (landscape) ((View) findViewById(R.id.scroll).getParent()).setPadding(0, top, 0, 0);
+        return insets;
+    }
+
+    /** Colour under the clock and buttons, with icons dark enough to read on it. */
+    @SuppressWarnings("deprecation")
+    private void paintBars(int color) {
+        if (Build.VERSION.SDK_INT < 35 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            getWindow().setStatusBarColor(color);
+        }
+        // The theme already asks for dark icons on API 23 and later.
+    }
+
+    @Override public void onConfigurationChanged(Configuration configuration) {
+        super.onConfigurationChanged(configuration);
+        String draft = editing ? url.getText().toString() : null;
+        build();
+        if (draft != null) {
+            url.setText(draft);
+            url.setSelection(url.length());
+        }
+        render(true);
+    }
+
+    /** What to show when no card is being held and no result is waiting to be read. */
+    private Scene idle() {
+        NfcAdapter adapter = NfcAdapter.getDefaultAdapter(this);
+        if (editing) return Scene.EDITING;
+        if (adapter == null) return Scene.NO_NFC;
+        if (!adapter.isEnabled()) return Scene.NFC_OFF;
+        if (permit != null) return Scene.WAIT_SAME;
+        if (readOnly) return Scene.READY_READ;
+        return Ndef.problem(link) != null ? Scene.NO_LINK : Scene.READY_WRITE;
+    }
+
+    /** Leaves any result behind and returns to waiting. */
+    private void rest() {
+        result = null;
+        offered = null;
+        showingDetails = false;
+        show(idle());
+    }
+
+    private void show(Scene next) {
+        boolean changed = next != scene;
+        scene = next;
+        render(changed);
+    }
+
+    private void render(boolean changed) {
+        ground.setColor(scene.ground);
+        paintBars(scene.ground);
+        String title = getString(scene.title);
+        String message = message();
+        headline.setText(title);
+        detail.setText(message);
+        // Page counts are for the eye. Speaking each one would bury the result.
+        if (changed || status.getContentDescription() == null) status.setContentDescription(title + ". " + message);
+        String held = result == null ? null : result.held;
+        stageView.slip(scene == Scene.READ_LINK ? LinkInput.host(held)
+                : scene.lit() || scene == Scene.TOO_LONG ? LinkInput.host(result == null ? link : result.link) : "");
+        stageView.show(scene);
+        stageView.setVisibility(editing ? View.GONE : View.VISIBLE);
+        if (scene == Scene.WRITING || scene == Scene.PARTIAL) stageView.progress(done0, total0);
+
+        boolean reading = scene == Scene.READ_LINK;
+        String shown = reading ? held : Ndef.problem(link) == null ? link : "";
+        linkLabel.setText(reading ? R.string.link_label_held
+                : readOnly ? R.string.link_label_read : R.string.link_label);
+        linkShown.setTypeface(shown.isEmpty() ? Look.body(this) : Look.mono(this));
+        linkShown.setText(shown.isEmpty() ? getString(R.string.link_empty) : emphasized(shown));
+        linkShown.setVisibility(editing ? View.GONE : View.VISIBLE);
+        linkTag.setClickable(!editing && !reading);
+        linkTag.setFocusable(!editing && !reading);
+        linkTag.setContentDescription(editing ? null : linkLabel.getText() + ". " + linkShown.getText());
+        if (!editing && !reading) {
+            linkTag.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+                @Override public void onInitializeAccessibilityNodeInfo(View view,
+                        android.view.accessibility.AccessibilityNodeInfo info) {
+                    super.onInitializeAccessibilityNodeInfo(view, info);
+                    info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(
+                            android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK,
+                            getString(R.string.link_edit_action)));
+                }
+            });
+        } else {
+            linkTag.setAccessibilityDelegate(null);
+        }
+        url.setVisibility(editing ? View.VISIBLE : View.GONE);
+        done.setVisibility(editing ? View.VISIBLE : View.GONE);
+        if (!editing) urlProblem.setVisibility(View.GONE);
+
+        actions();
+        // One decision at a time: changing the link waits until this one is made.
+        linkActions.setVisibility(primary.getVisibility() == View.VISIBLE || scene == Scene.WAIT_SAME
+                ? View.GONE : View.VISIBLE);
+        readActions.setVisibility(reading ? View.VISIBLE : View.GONE);
+        findViewById(R.id.modeControls).setVisibility(editing ? View.GONE : View.VISIBLE);
+        modeWrite.setChecked(!readOnly);
+        modeRead.setChecked(readOnly);
+
+        int count = PROVEN.size();
+        tally.setVisibility(count > 0 && !editing && !readOnly ? View.VISIBLE : View.GONE);
+        ((LanternString) findViewById(R.id.lanterns)).setCount(count);
+        ((TextView) findViewById(R.id.counter)).setText(
+                getResources().getQuantityString(R.plurals.cards_done, count, count));
+
+        boolean facts = result != null && !editing && !scene.holding();
+        details.setVisibility(facts ? View.VISIBLE : View.GONE);
+        evidence.setVisibility(facts && showingDetails ? View.VISIBLE : View.GONE);
+        if (facts) evidence.setText(facts(result));
+        if (changed && !editing) {
+            ((ScrollView) findViewById(R.id.scroll)).scrollTo(0, 0);
+            ScrollView left = findViewById(R.id.stageScroll);
+            if (left != null) left.scrollTo(0, 0);
+        }
+    }
+
+    private String message() {
+        if (scene == Scene.WRITING && total0 > 0) {
+            return getString(R.string.writing_count, Math.min(done0 + 1, total0), total0);
+        }
+        if (scene == Scene.READ_LINK) return LinkInput.host(result.held);
+        if (scene == Scene.WRITTEN && result != null && result.held != null) {
+            return getString(R.string.written_over_detail, LinkInput.host(result.held));
+        }
+        if (scene == Scene.TOO_LONG && result != null && result.card != null && result.needed > 0) {
+            return getString(R.string.too_long_sizes, result.needed,
+                    result.card.profile.name, result.card.profile.capacity);
+        }
+        if (scene == Scene.READY_READ && newLink) return getString(R.string.new_link_detail);
+        return getString(scene.detail);
+    }
+
+    /** At most one filled button, and only when there is a decision to make. */
+    private void actions() {
+        action(primary, 0, null);
+        action(quiet, 0, null);
+        switch (scene) {
+            case NO_LINK:
+                action(primary, R.string.paste_link, this::paste);
+                action(quiet, R.string.type_link, () -> beginEdit(null));
+                break;
+            case NFC_OFF:
+                action(primary, R.string.nfc_settings, this::openNfcSettings);
+                break;
+            case READY_READ:
+                if (newLink) action(primary, R.string.switch_to_write, () -> chooseMode(false));
+                break;
+            case READ_LINK:
+                action(primary, R.string.use_this_link, this::useHeldLink);
+                break;
+            case READ_BLANK:
+                action(primary, R.string.switch_to_write, () -> chooseMode(false));
+                break;
+            case UNFAMILIAR:
+            case HIDDEN_DATA:
+                if (offered != null) action(primary, R.string.replace_card, this::confirmReplace);
+                action(quiet, R.string.leave_card, () -> change(this::rest));
+                break;
+            case WAIT_SAME:
+                action(quiet, android.R.string.cancel, () -> change(() -> {
+                    permit = null;
+                    rest();
+                }));
+                break;
+            case TOO_LONG:
+                action(primary, R.string.link_edit_action, () -> beginEdit(null));
+                break;
+            case UNSUPPORTED:
+                action(quiet, R.string.which_cards, this::showGuide);
+                break;
+            default:
+        }
+    }
+
+    private void action(TextView button, int text, Runnable work) {
+        button.setVisibility(work == null ? View.GONE : View.VISIBLE);
+        if (work == null) {
+            button.setOnClickListener(null);
+            return;
+        }
+        button.setText(text);
+        button.setOnClickListener(v -> work.run());
+    }
+
+    /** The host is the part people recognise, so it carries the weight. */
+    private CharSequence emphasized(String value) {
+        SpannableString text = new SpannableString(value);
+        text.setSpan(new StyleSpan(Typeface.BOLD), 8, 8 + LinkInput.host(value).length(),
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return text;
+    }
+
+    private String facts(CardJob.Result r) {
+        StringBuilder text = new StringBuilder();
+        if (r.card != null) {
+            fact(text, R.string.fact_chip, getString(R.string.fact_bytes,
+                    r.card.profile.name, r.card.profile.capacity));
+            fact(text, R.string.fact_id, r.card.uidHex());
+        }
+        if (r.content != null) {
+            String was = r.held != null ? r.held : getString(r.content == CardJob.Content.BLANK
+                    ? R.string.content_blank : r.content == CardJob.Content.OUR_INTERRUPTED_WRITE
+                    ? R.string.content_ours : R.string.content_unknown);
+            fact(text, r.verdict.isVerifiedWrite() ? R.string.fact_before : R.string.fact_holds, was);
+        }
+        if (r.verdict.isVerifiedWrite()) fact(text, R.string.fact_now, r.link);
+        if (!r.effort.isEmpty()) fact(text, R.string.fact_contact, r.effort);
+        if (!r.diagnostic.isEmpty()) fact(text, R.string.fact_note, r.diagnostic);
+        return text.toString();
+    }
+
+    private void fact(StringBuilder text, int label, String value) {
+        if (text.length() > 0) text.append('\n');
+        text.append(getString(label)).append(":  ").append(value);
+    }
+
+    // ---- Changing what the next card gets --------------------------------
+
+    /** Applies a change only while no card is running, and never half of one. */
+    private boolean change(Runnable work) {
+        if (!scanGate.beginModal()) {
+            toast(R.string.wait_for_card);
+            return false;
+        }
+        try {
+            work.run();
+        } finally {
+            scanGate.endModal();
+        }
+        refreshReader();
+        return true;
+    }
+
+    private void chooseMode(boolean read) {
+        boolean changed = change(() -> {
+            if (readOnly == read) return;
+            setReadOnly(read);
+            rest();
+        });
+        if (!changed) {
+            modeWrite.setChecked(!readOnly);
+            modeRead.setChecked(readOnly);
+        }
+    }
+
+    private void setReadOnly(boolean read) {
+        readOnly = read;
+        permit = null;
+        newLink = false;
+        prefs.edit().putBoolean(KEY_INSPECT, read).apply();
+    }
+
+    /**
+     * The only way a link becomes the target. Links that arrived from outside
+     * the app also move it to Read, so nothing is written by surprise.
+     */
+    private void setLink(String value, boolean toRead, Runnable after) {
+        Ndef.Recovery pending = unfinished;
+        if (pending != null && !pending.target.equals(value)) {
+            showModal(new AlertDialog.Builder(this).setTitle(R.string.unfinished_title)
+                    .setMessage(R.string.unfinished_body)
+                    .setNegativeButton(R.string.keep_link, null)
+                    .setPositiveButton(R.string.change_link, (d, which) -> {
+                        unfinished = null;
+                        commitLink(value, toRead, after);
+                    }));
+            return;
+        }
+        commitLink(value, toRead, after);
+    }
+
+    private void commitLink(String value, boolean toRead, Runnable after) {
+        change(() -> {
+            link = value;
+            permit = null;
+            prefs.edit().putString(KEY_URL, value).apply();
+            rememberDestination(value);
+            if (toRead) {
+                setReadOnly(true);
+                newLink = true;
+            }
+            rest();
+            if (after != null) after.run();
+        });
+    }
+
+    /** Editing is its own moment: a half-typed link is never a live target. */
+    private void beginEdit(String draft) {
+        if (editing) return;
+        if (!scanGate.beginModal()) {
+            toast(R.string.wait_for_card);
+            return;
+        }
+        editing = true;
+        permit = null;
+        url.setText(draft != null ? draft : link);
+        url.setSelection(url.length());
+        describeDraft(false);
+        refreshReader();
+        rest();
+        listenForBack(true);
+        url.requestFocus();
+        url.post(() -> {
+            if (editing) keyboard().showSoftInput(url, InputMethodManager.SHOW_IMPLICIT);
+        });
+    }
+
+    private void finishEdit() {
+        String value = LinkInput.tidy(url.getText().toString());
+        if (Ndef.problem(value) != null) {
+            describeDraft(true);
+            url.requestFocus();
+            return;
+        }
+        endEdit();
+        if (!value.equals(link)) setLink(value, false, null);
+        else rememberDestination(value);
+    }
+
+    private void endEdit() {
+        if (!editing) return;
+        editing = false;
+        keyboard().hideSoftInputFromWindow(url.getWindowToken(), 0);
+        url.clearFocus();
+        listenForBack(false);
+        scanGate.endModal();
+        refreshReader();
+        rest();
+    }
+
+    /** Says what is right or wrong with the draft. Empty is only wrong on Done. */
+    private void describeDraft(boolean insisting) {
+        String raw = url.getText().toString().trim();
+        String value = LinkInput.tidy(raw);
+        Ndef.LinkProblem problem = Ndef.problem(value);
+        boolean starting = !insisting && (raw.isEmpty() || "https://".startsWith(raw));
+        if (starting) {
+            urlProblem.setVisibility(View.GONE);
+            return;
+        }
+        urlProblem.setVisibility(View.VISIBLE);
+        urlProblem.setTextColor(problem == null ? Look.FOREST : Look.ERROR);
+        urlProblem.setText(problem != null ? explain(problem)
+                : Ndef.areaLength(value, new byte[144]) <= 144 ? R.string.link_good : R.string.link_good_large);
+    }
+
+    private static int explain(Ndef.LinkProblem problem) {
+        switch (problem) {
+            case EMPTY: return R.string.problem_empty;
+            case NOT_ASCII: return R.string.problem_ascii;
+            case TOO_LONG: return R.string.problem_long;
+            case BACKSLASH: return R.string.problem_backslash;
+            case NOT_HTTPS: return R.string.problem_https;
+            case FRAGMENT: return R.string.problem_fragment;
+            case LOGIN: return R.string.problem_login;
+            case PORT: return R.string.problem_port;
+            default: return R.string.problem_host;
+        }
+    }
+
+    private void paste() {
+        if (ScanGate.busy()) {
+            toast(R.string.wait_for_card);
+            return;
+        }
+        ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        ClipData clip = clipboard.getPrimaryClip();
+        CharSequence text = clip == null || clip.getItemCount() == 0 ? null : clip.getItemAt(0).coerceToText(this);
+        String raw = text == null ? "" : text.toString().trim();
+        if (raw.isEmpty()) {
+            toast(R.string.paste_nothing);
+            return;
+        }
+        // Never search a paragraph for a link: what was copied must be the link.
+        if (raw.length() > 2048 || TextUtils.indexOf(raw, ' ') >= 0 || TextUtils.indexOf(raw, '\n') >= 0) {
+            toast(R.string.paste_extra);
+            return;
+        }
+        String value = LinkInput.tidy(raw);
+        if (editing) {
+            url.setText(value);
+            url.setSelection(url.length());
+        } else if (Ndef.problem(value) != null) {
+            beginEdit(raw);
+        } else {
+            setLink(value, false, null);
+        }
+    }
+
+    private InputMethodManager keyboard() {
+        return (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+    }
+
+    /** Back leaves the editor with the previous link; otherwise it leaves the app. */
+    private void listenForBack(boolean on) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return;
+        if (backCallback != null) {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback((OnBackInvokedCallback) backCallback);
+            backCallback = null;
+        }
+        if (on) {
+            OnBackInvokedCallback callback = this::endEdit;
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);
+            backCallback = callback;
+        }
+    }
+
+    @SuppressLint("GestureBackNavigation")
+    @SuppressWarnings("deprecation")
+    @Override public void onBackPressed() {
+        if (editing) endEdit();
+        else super.onBackPressed();
+    }
+
+    // ---- The link read from a card ---------------------------------------
+
+    private String heldLink() {
+        String held = result == null ? null : result.held;
+        return held != null && Ndef.problem(held) == null ? held : null;
+    }
+
+    private void useHeldLink() {
+        String held = heldLink();
+        if (held != null) setLink(held, true, () -> toast(R.string.link_used));
+    }
+
+    private void openHeldLink() {
+        String held = heldLink();
+        if (held == null) return;
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(held)).addCategory(Intent.CATEGORY_BROWSABLE));
+        } catch (ActivityNotFoundException e) {
+            toast(R.string.no_browser);
+        }
+    }
+
+    private void copyHeldLink() {
+        String held = heldLink();
+        if (held == null) return;
+        ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("link", held));
+        // Android 13 and later show their own confirmation.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) toast(R.string.link_copied);
+    }
+
+    private void shareHeldLink() {
+        String held = heldLink();
+        if (held == null) return;
+        startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, held), null));
+    }
+
+    // ---- Dialogs ----------------------------------------------------------
+
+    /** Close admission before displaying a dialog, not after a Binder callback starts. */
+    private AlertDialog showModal(AlertDialog.Builder builder) {
+        if (!scanGate.beginModal()) {
+            toast(R.string.wait_for_card);
+            return null;
+        }
+        refreshReader();
+        AlertDialog dialog = builder.create();
+        dialog.setOnDismissListener(d -> {
+            scanGate.endModal();
+            refreshReader();
+        });
+        dialog.show();
+        return dialog;
+    }
+
+    private void confirmReplace() {
+        final CardJob.Permit offer = offered;
+        if (offer == null) return;
+        showModal(new AlertDialog.Builder(this)
+                .setTitle(R.string.replace_title).setMessage(R.string.replace_body)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.replace_confirm, (d, which) -> {
+                    permitUntil = SystemClock.elapsedRealtime() + PERMIT_MS;
+                    permit = offer;
+                    ui.removeCallbacks(expirePermit);
+                    ui.postDelayed(expirePermit, PERMIT_MS);
+                    rest();
+                }));
+    }
+
+    /** A forgotten permission ends by itself. A running card keeps the job it started with. */
+    private void expirePermit() {
+        if (permit == null || ScanGate.busy()) return;
+        permit = null;
+        if (scene == Scene.WAIT_SAME) rest();
+    }
+
+    private void showMore(View anchor) {
+        PopupMenu menu = new PopupMenu(this, anchor);
+        menu.getMenu().add(0, 1, 1, R.string.transfer_links);
+        menu.getMenu().add(0, 2, 2, R.string.privacy_title);
+        menu.getMenu().add(0, 3, 3, R.string.email_support);
+        menu.setOnMenuItemClickListener(item -> {
+            if (item.getItemId() == 1) showLinkTransfer();
+            else if (item.getItemId() == 2) showPrivacy();
+            else emailSupport();
+            return true;
+        });
+        menu.show();
+    }
+
+    void showPrivacy() {
+        showModal(new AlertDialog.Builder(this)
+                .setTitle(R.string.privacy_title).setMessage(R.string.privacy_body)
+                .setPositiveButton(android.R.string.ok, null));
+    }
+
+    private void showGuide() {
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        int gap = Look.dp(this, 20);
+        page.setPadding(gap, Look.dp(this, 12), gap, 0);
+        guideStep(page, Scene.NO_LINK, R.string.guide_1_title, R.string.guide_1_body);
+        guideStep(page, Scene.CHECKING, R.string.guide_2_title, R.string.guide_2_body);
+        guideStep(page, Scene.WRITTEN, R.string.guide_3_title, R.string.guide_3_body);
+        page.addView(line(html(getString(R.string.guide_faq)), 15, Look.body(this), 12));
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(page);
+        showModal(new AlertDialog.Builder(this).setTitle(R.string.help_title).setView(scroll)
+                .setNeutralButton(R.string.email_support, (d, which) -> emailSupport())
+                .setPositiveButton(android.R.string.ok, null));
+    }
+
+    @SuppressWarnings("deprecation")
+    private static CharSequence html(String text) {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
+                ? Html.fromHtml(text, Html.FROM_HTML_MODE_COMPACT) : Html.fromHtml(text);
+    }
+
+    private void guideStep(LinearLayout page, Scene picture, int title, int body) {
+        StageView drawing = new StageView(this);
+        drawing.slip("example.com");
+        drawing.show(picture);
+        drawing.freezeAt(picture == Scene.CHECKING ? 400 : 60_000);
+        drawing.setBackground(Look.rounded(this, picture.ground, 16));
+        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, Look.dp(this, 138));
+        size.topMargin = Look.dp(this, 8);
+        page.addView(drawing, size);
+        page.addView(line(getString(title), 18, Look.bold(this), 8));
+        page.addView(line(getString(body), 15, Look.body(this), 2));
+        ((LinearLayout.LayoutParams) page.getChildAt(page.getChildCount() - 1).getLayoutParams()).bottomMargin
+                = Look.dp(this, 10);
+    }
+
+    private TextView line(CharSequence text, int size, Typeface face, int top) {
+        TextView view = new TextView(this);
+        view.setText(text);
+        view.setTextSize(size);
+        view.setTypeface(face);
+        view.setTextColor(Look.INK);
+        view.setLineSpacing(Look.dp(this, 2), 1);
+        LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        at.topMargin = Look.dp(this, top);
+        view.setLayoutParams(at);
+        return view;
+    }
+
+    private void emailSupport() {
+        // Open the user's mail composer; never attach card evidence, URLs or identifiers.
+        Intent mail = new Intent(Intent.ACTION_SENDTO,
+                Uri.parse("mailto:" + getString(R.string.support_email)));
+        mail.putExtra(Intent.EXTRA_SUBJECT, "nfcraft feedback");
+        try {
+            startActivity(mail);
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, getString(R.string.email_unavailable,
+                    getString(R.string.support_email)), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void openNfcSettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_NFC_SETTINGS));
+        } catch (ActivityNotFoundException e) {
+            toast(R.string.settings_unavailable);
+        }
+    }
+
+    private void toast(int text) {
+        Toast.makeText(this, text, Toast.LENGTH_LONG).show();
+    }
+
+    // ---- Links shared from other apps --------------------------------------
 
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
@@ -272,6 +937,7 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         if (pendingSharedUrl != null) state.putString("shared_url", pendingSharedUrl);
+        if (editing) state.putString("draft", url.getText().toString());
     }
 
     private void acceptShare(Intent intent) {
@@ -292,64 +958,38 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
             return;
         }
         if (pendingSharedUrl != null) {
-            Toast.makeText(this, R.string.share_already_open, Toast.LENGTH_LONG).show();
+            toast(R.string.share_already_open);
             return;
         }
         pendingSharedUrl = value;
         confirmSharedUrl();
     }
 
-    private void emailSupport() {
-        // Open the user's mail composer; never attach card evidence, URLs or identifiers.
-        Intent mail = new Intent(Intent.ACTION_SENDTO,
-                Uri.parse("mailto:" + getString(R.string.support_email)));
-        mail.putExtra(Intent.EXTRA_SUBJECT, "nfcraft feedback");
-        try {
-            startActivity(mail);
-        } catch (ActivityNotFoundException e) {
-            Toast.makeText(this, getString(R.string.email_unavailable,
-                    getString(R.string.support_email)), Toast.LENGTH_LONG).show();
-        }
-    }
-
     private void confirmSharedUrl() {
         final String value = pendingSharedUrl;
+        if (ScanGate.busy()) {
+            // Kept, and asked about as soon as the card is finished.
+            toast(R.string.share_waiting);
+            return;
+        }
         AlertDialog dialog = showModal(new AlertDialog.Builder(this)
                 .setTitle(R.string.share_title)
                 .setMessage(getString(R.string.share_body, value))
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.use_link, (d, which) -> {
-                    url.setText(value);
-                    url.setSelection(value.length());
-                    rememberDestination(value);
-                    // Imported destinations begin in read-only mode, even on a warm launch.
-                    prefs.edit().putBoolean(KEY_INSPECT, true).apply();
-                    setToggle(inspectOnly, inspectOnlyState, true, Nb.SKY);
-                    setToggle(allowUnknown, allowUnknownState, false, Nb.TERRACOTTA);
+                    endEdit();
+                    // Imported links begin in Read, even on a warm launch.
+                    setLink(value, true, null);
                 }));
-        if (dialog == null) pendingSharedUrl = null;
-        else dialog.setOnDismissListener(d -> {
-            pendingSharedUrl = null;
+        if (dialog != null) dialog.setOnDismissListener(d -> {
+            // A recreated activity asks again; only an answer settles it.
+            if (!isChangingConfigurations()) pendingSharedUrl = null;
             scanGate.endModal();
             refreshReader();
         });
     }
 
-    /** Close admission before displaying a dialog, not after a Binder callback starts. */
-    private AlertDialog showModal(AlertDialog.Builder builder) {
-        if (!scanGate.beginModal()) {
-            Toast.makeText(this, R.string.wait_for_card, Toast.LENGTH_LONG).show();
-            return null;
-        }
-        refreshReader();
-        AlertDialog dialog = builder.create();
-        dialog.setOnDismissListener(d -> {
-            scanGate.endModal();
-            refreshReader();
-        });
-        dialog.show();
-        return dialog;
-    }
+    // ---- Recent links -------------------------------------------------------
 
     private void loadRecentUrls() {
         List<String> saved = new ArrayList<>();
@@ -373,31 +1013,8 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
         prefs.edit().putString(KEY_RECENT, new JSONArray(recentUrls.entries()).toString()).apply();
     }
 
-    private void updateRecentButton() {
-        recentButton.setText(getString(R.string.recent_count, recentUrls.entries().size()));
-    }
-
     private void rememberDestination(String value) {
-        if (recentUrls.remember(value)) {
-            persistRecentUrls();
-            updateRecentButton();
-        }
-    }
-
-    private void saveDestination() {
-        String value = url.getText().toString().trim();
-        String problem = Ndef.validate(value);
-        if (problem != null) {
-            urlProblem.setText(problem);
-            urlProblem.setVisibility(View.VISIBLE);
-            url.requestFocus();
-            return;
-        }
-        rememberDestination(value);
-        url.clearFocus();
-        InputMethodManager keyboard = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
-        keyboard.hideSoftInputFromWindow(url.getWindowToken(), 0);
-        Toast.makeText(this, R.string.destination_saved, Toast.LENGTH_SHORT).show();
+        if (recentUrls.remember(value)) persistRecentUrls();
     }
 
     private void showRecentUrls() {
@@ -411,20 +1028,18 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
         } else {
             dialog.setItems(entries.toArray(new String[0]), (d, index) -> {
                 String selected = entries.get(index);
-                url.setText(selected);
-                url.setSelection(selected.length());
-                rememberDestination(selected);
+                endEdit();
+                setLink(selected, false, null);
             });
             dialog.setNeutralButton(R.string.clear_history, (d, which) ->
                     showModal(new AlertDialog.Builder(this)
-                            .setTitle(R.string.clear_history)
+                            .setTitle(R.string.clear_history_title)
                             .setMessage(R.string.clear_history_message)
                             .setNegativeButton(android.R.string.cancel, null)
                             .setPositiveButton(R.string.clear_history, (confirmation, button) -> {
                                 historyRevision++;
                                 recentUrls.clear();
                                 persistRecentUrls();
-                                updateRecentButton();
                             })));
         }
         showModal(dialog);
@@ -441,8 +1056,9 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
                             : LinkTransfer.export(recentUrls.entries()));
                     text.setTextSize(16);
                     text.setTextIsSelectable(true);
-                    text.setPadding(24, 16, 24, 16);
-                    android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+                    int side = Look.dp(this, 24);
+                    text.setPadding(side, Look.dp(this, 12), side, Look.dp(this, 12));
+                    ScrollView scroll = new ScrollView(this);
                     scroll.addView(text);
                     showModal(new AlertDialog.Builder(this).setTitle(R.string.export_links)
                             .setMessage(R.string.export_body).setView(scroll)
@@ -455,15 +1071,17 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
         EditText input = new EditText(this);
         input.setTag("link-transfer-input");
         input.setHint(R.string.import_hint);
-        input.setContentDescription(getString(R.string.import_hint));
-        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT
-                | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
-                | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         input.setMaxLines(6);
         // Keep one extra character so oversized pastes are rejected, never silently accepted.
-        input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(LinkTransfer.MAX_TEXT + 1)});
+        input.setFilters(new android.text.InputFilter[]{
+                new android.text.InputFilter.LengthFilter(LinkTransfer.MAX_TEXT + 1)});
+        android.widget.FrameLayout frame = new android.widget.FrameLayout(this);
+        frame.setPadding(Look.dp(this, 20), 0, Look.dp(this, 20), 0);
+        frame.addView(input);
         AlertDialog dialog = showModal(new AlertDialog.Builder(this).setTitle(R.string.import_links)
-                .setMessage(R.string.import_body).setView(input)
+                .setMessage(R.string.import_body).setView(frame)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.preview_links, null));
         if (dialog == null) return;
@@ -471,8 +1089,8 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
             final List<String> merged;
             try {
                 merged = LinkTransfer.merge(recentUrls.entries(), input.getText().toString());
-            } catch (IllegalArgumentException e) {
-                input.setError(e.getMessage());
+            } catch (LinkTransfer.Refused e) {
+                input.setError(explain(e));
                 return;
             }
             AlertDialog preview = showModal(new AlertDialog.Builder(this)
@@ -483,161 +1101,73 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
                         historyRevision++;
                         recentUrls = new RecentUrls(merged);
                         persistRecentUrls();
-                        updateRecentButton();
-                        prefs.edit().putBoolean(KEY_INSPECT, true).apply();
-                        setToggle(inspectOnly, inspectOnlyState, true, Nb.SKY);
-                        setToggle(allowUnknown, allowUnknownState, false, Nb.TERRACOTTA);
-                        Toast.makeText(this, R.string.import_complete, Toast.LENGTH_SHORT).show();
+                        setReadOnly(true);
+                        if (!editing) rest();
+                        toast(R.string.import_complete);
                     }));
             if (preview != null) dialog.dismiss();
         });
     }
 
-    /** Apply the paper surface, the ink outlines and the two typefaces. */
-    private void dress() {
-        View root = findViewById(android.R.id.content);
-        Nb.skin(root, Nb.paper(this));
-        TextView brand = findViewById(R.id.brandTitle);
-        brand.setTypeface(Nb.display(this, true));
-        brand.setTextColor(Nb.FOREST);
-        TextView caption = findViewById(R.id.brandCaption);
-        caption.setTypeface(Nb.display(this, false));
-        caption.setTextColor(Nb.withAlpha(Nb.INK, 0.8f));
-
-        Nb.skin(destinationCard, Nb.card(this, Nb.PAPER));
-        Nb.skin(stage, Nb.card(this, Nb.PAPER));
-        Nb.skin(evidence, Nb.card(this, Nb.BEIGE));
-
-        // Keep the session count quiet; card outcomes carry the stronger colors.
-        Nb.skin(counter, Nb.card(this, Nb.BEIGE, 10, 2));
-
-        Nb.pressable(inspectOnly, Nb.PAPER, 18);
-        Nb.pressable(allowUnknown, Nb.PAPER, 18);
-        for (int id : new int[]{R.id.saveUrl, R.id.recentUrls, R.id.privacy, R.id.help, R.id.nfcSettings}) {
-            TextView button = findViewById(id);
-            button.setBackgroundTintList(null);
-            Nb.pressable(button, id == R.id.saveUrl ? Nb.FOREST : Nb.PAPER, 10);
-            button.setTypeface(Nb.mono(this, true));
-            button.setTextSize(12);
-            button.setTextColor(id == R.id.saveUrl ? Nb.CREAM : Nb.INK);
-        }
-
-        Nb.label(findViewById(R.id.destinationLabel));
-        Nb.label(inspectOnlyTitle);
-        Nb.label(allowUnknownTitle);
-        inspectOnlyTitle.setLetterSpacing(0.08f);
-        allowUnknownTitle.setLetterSpacing(0.08f);
-
-        TextView footnote = findViewById(R.id.footnote);
-        Nb.label(footnote);
-        footnote.setTextColor(Nb.withAlpha(Nb.INK, 0.72f));
-
-        url.setTypeface(Nb.display(this, false));
-        url.setTextColor(Nb.INK);
-        url.setHintTextColor(Nb.withAlpha(Nb.INK, 0.65f));
-
-        urlProblem.setTypeface(Nb.mono(this, false));
-        urlProblem.setTextColor(0xFFA8371A);
-
-        headline.setTypeface(Nb.display(this, true));
-        headline.setTextColor(Nb.INK);
-
-        detail.setTypeface(Nb.display(this, false));
-        detail.setTextColor(Nb.withAlpha(Nb.INK, 0.8f));
-
-        counter.setTypeface(Nb.mono(this, true));
-        counter.setLetterSpacing(0.04f);
-        counter.setTextColor(Nb.INK);
-
-        evidence.setTypeface(Nb.mono(this, false));
-        evidence.setTextColor(Nb.withAlpha(Nb.INK, 0.78f));
-
-        inspectOnlyState.setTypeface(Nb.display(this, true));
-        inspectOnlyState.setTextColor(Nb.INK);
-        allowUnknownState.setTypeface(Nb.display(this, true));
-        allowUnknownState.setTextColor(Nb.INK);
-    }
-
-    private void setToggle(View chip, TextView state, boolean on, int onFill) {
-        Nb.refill(chip, on ? onFill : Nb.PAPER);
-        chip.invalidate();
-        state.setText(on ? "ON" : "OFF");
-        chip.setContentDescription(getString(chip == inspectOnly ? R.string.inspect_label
-                : R.string.overwrite_label) + ", " + (on ? "on" : "off"));
-        chip.setAccessibilityDelegate(new View.AccessibilityDelegate() {
-            @Override public void onInitializeAccessibilityNodeInfo(View view,
-                    android.view.accessibility.AccessibilityNodeInfo info) {
-                super.onInitializeAccessibilityNodeInfo(view, info);
-                info.setClassName("android.widget.Switch");
-                info.setCheckable(true);
-                info.setChecked(on);
-            }
-        });
-        // A saturated fill eats the softened label, so the title goes to full
-        // ink whenever the chip is lit.
-        TextView title = chip == inspectOnly ? inspectOnlyTitle : allowUnknownTitle;
-        title.setTextColor(on ? Nb.INK : Nb.withAlpha(Nb.INK, 0.62f));
-        if (chip == inspectOnly) {
-            inspectOnlyNow = on;
-        } else {
-            allowUnknownNow = on;
+    private String explain(LinkTransfer.Refused refused) {
+        switch (refused.why) {
+            case TOO_MUCH: return getString(R.string.import_too_many);
+            case CONTROL: return getString(R.string.import_control);
+            case BAD_LINE: return getString(R.string.import_bad_line, refused.line);
+            case NOTHING: return getString(R.string.import_nothing);
+            default: return getString(R.string.import_full);
         }
     }
 
-    /** Copy every value the NFC thread needs. Call only on the UI thread. */
-    private void snapshot() {
-        targetUrl = url.getText().toString().trim();
-    }
+    // ---- NFC -------------------------------------------------------------------
 
+    @SuppressLint("UnspecifiedRegisterReceiverFlag")
     @Override
     protected void onResume() {
         super.onResume();
-        snapshot();
+        IntentFilter filter = new IntentFilter(NfcAdapter.ACTION_ADAPTER_STATE_CHANGED);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(adapterChanges, filter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(adapterChanges, filter);
+        }
         scanGate.resume();
         refreshReader();
+        stageView.replay();
     }
 
     private void refreshReader() {
         if (destroyed) return;
         NfcAdapter adapter = NfcAdapter.getDefaultAdapter(this);
-        findViewById(R.id.nfcSettings).setVisibility(adapter != null && !adapter.isEnabled()
-                ? View.VISIBLE : View.GONE);
+        boolean on = adapter != null && adapter.isEnabled();
         if (!scanGate.ready()) {
             if (adapter != null) adapter.disableReaderMode(this);
             return;
         }
-        if (adapter == null) {
-            paint(Nb.BEIGE, "No NFC", "This device has no NFC hardware.", null);
-            return;
+        if (on) {
+            Bundle extras = new Bundle();
+            extras.putInt(NfcAdapter.EXTRA_READER_PRESENCE_CHECK_DELAY, PRESENCE_CHECK_MS);
+            adapter.enableReaderMode(this, this,
+                    NfcAdapter.FLAG_READER_NFC_A
+                            | NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK
+                            | NfcAdapter.FLAG_READER_NO_PLATFORM_SOUNDS,
+                    extras);
         }
-        if (!adapter.isEnabled()) {
-            paint(Nb.BEIGE, "NFC is off", "Turn NFC on in Settings, then return here.", null);
-            return;
-        }
-        Bundle extras = new Bundle();
-        extras.putInt(NfcAdapter.EXTRA_READER_PRESENCE_CHECK_DELAY, PRESENCE_CHECK_MS);
-        adapter.enableReaderMode(this, this,
-                NfcAdapter.FLAG_READER_NFC_A
-                        | NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK
-                        | NfcAdapter.FLAG_READER_NO_PLATFORM_SOUNDS,
-                extras);
-        String previous = headline.getText().toString();
-        if (previous.equals("Starting") || previous.equals("No NFC")
-                || previous.equals("NFC is off") || previous.equals("Ready")) {
-            paint(Nb.PAPER, "Ready", "Hold a card against the back of the phone.", null);
-        }
+        // A result stays until the next card, unless the phone can no longer scan.
+        boolean settled = result != null || scene.holding() || scene == Scene.UNSUPPORTED;
+        if (!settled || !on && !ScanGate.busy()) rest();
     }
 
     @Override
     protected void onPause() {
         scanGate.pause();
-        // Overwriting unfamiliar content is session-only, never restored after leaving.
-        setToggle(allowUnknown, allowUnknownState, false, Nb.TERRACOTTA);
+        // Permission to replace unfamiliar content never survives leaving the app.
+        permit = null;
+        ui.removeCallbacks(expirePermit);
         super.onPause();
+        unregisterReceiver(adapterChanges);
         NfcAdapter adapter = NfcAdapter.getDefaultAdapter(this);
-        if (adapter != null) {
-            adapter.disableReaderMode(this);
-        }
+        if (adapter != null) adapter.disableReaderMode(this);
     }
 
     @Override
@@ -660,278 +1190,125 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
         if (!scanGate.beginScan()) {
             return;
         }
-        writeStage = STAGE_UNTOUCHED;
-        final String destination = targetUrl;
-        final boolean inspect = inspectOnlyNow;
-        final boolean allow = allowUnknownNow;
-        final long revision = historyRevision;
         try {
-            post(new Outcome(Nb.YELLOW, "Working", "Hold the card still.", null, SOUND_NONE));
-            Outcome outcome;
             NfcA nfcA = NfcA.get(tag);
             if (nfcA == null) {
-                outcome = new Outcome(Nb.TERRACOTTA, "Unsupported tag",
-                        "This tag does not speak NFC-A. Nothing was attempted.", null, SOUND_FAIL);
-            } else {
-                // Declared outside the try so the failure copy can still report
-                // what the link cost before it gave out.
-                Tag21x card = null;
-                try {
-                    card = Tag21x.open(nfcA);
-                    // The operator is holding the card right now, and the only
-                    // thing they can do about a weak link is stop moving. Say
-                    // so while it still helps, not in the receipt afterwards.
-                    card.watch(() -> post(new Outcome(Nb.TERRACOTTA, "Weak contact",
-                            "Hold the card still against the back of the phone."
-                                    + " Still trying.", null, SOUND_NONE)));
-                    outcome = handle(card, destination, inspect, allow, revision);
-                } catch (Tag21x.Refusal refusal) {
-                    outcome = new Outcome(Nb.TERRACOTTA, refusal.headline, refusal.getMessage(),
-                            receipt(card, null), SOUND_FAIL);
-                } catch (IOException e) {
-                    outcome = lostContact(card, e);
-                } catch (RuntimeException e) {
-                    outcome = new Outcome(Nb.TERRACOTTA, "Failed", describe(e),
-                            receipt(card, null), SOUND_FAIL);
-                } finally {
-                    try {
-                        nfcA.close();
-                    } catch (IOException ignored) {
-                        // Closing a card that already left the field is not a failure.
-                    }
-                }
+                post(() -> {
+                    result = null;
+                    offered = null;
+                    signal(Scene.UNSUPPORTED);
+                    show(Scene.UNSUPPORTED);
+                });
+                return;
             }
-            post(outcome);
+            present(nfcA, tag.getId());
         } finally {
             scanGate.finishScan();
+            post(() -> {
+                if (pendingSharedUrl != null && !ScanGate.busy() && scanGate.ready()) confirmSharedUrl();
+            });
         }
     }
 
-    /**
-     * Losing the card means different things at different points in the plan,
-     * and the operator has to be told which one happened. "Tap it again" is
-     * only honest before the first page write.
-     */
-    private Outcome lostContact(Tag21x card, IOException e) {
-        // Every exchange has already been retried and the link re-established
-        // where it could be, so reaching here means the card really is gone,
-        // not that one command was unlucky.
-        String because = " (" + describe(e) + ")";
-        String facts = receipt(card, null);
-        switch (writeStage) {
-            case STAGE_COMMITTED:
-                return new Outcome(Nb.PINK, "Not confirmed",
-                        "The message was committed but the verifying readback did not finish"
-                                + because + " Tap the same card again to confirm it.",
-                        facts, SOUND_FAIL);
-            case STAGE_WRITING:
-                return new Outcome(Nb.PINK, "Write interrupted",
-                        "The card left the field part-way through" + because
-                                + " It now holds an incomplete message. Hold it still and tap"
-                                + " again — this app recognises its own interrupted write and"
-                                + " finishes it without repeating the pages that already took.",
-                        facts, SOUND_FAIL);
-            default:
-                return new Outcome(Nb.PINK, "Card moved",
-                        "Lost contact before anything was written" + because
-                                + " The card is unchanged. Tap it again.",
-                        facts, SOUND_FAIL);
+    /** Runs one card with the link, mode and permission frozen at first contact. */
+    void present(NfcA nfcA, byte[] id) {
+        CardJob.Permit granted = SystemClock.elapsedRealtime() < permitUntil ? permit : null;
+        CardJob.Request request = new CardJob.Request(link, readOnly, granted, unfinished);
+        final long revision = historyRevision;
+        final boolean wobble = scene.lit() && java.util.Arrays.equals(id, lastCard)
+                && SystemClock.elapsedRealtime() - lastCardAt < SAME_CARD_MS;
+        if (!wobble) {
+            post(() -> {
+                vibrate(new long[]{0, 20});
+                done0 = total0 = 0;
+                result = null;
+                show(Scene.CHECKING);
+            });
         }
-    }
+        CardJob.Result r = CardJob.run(nfcA, request, new CardJob.Listener() {
+            @Override public void struggling() {
+                if (!wobble) post(() -> show(Scene.WEAK));
+            }
 
-    /**
-     * The receipt card. What the link cost is on it whenever it cost anything,
-     * because a card that needed four reconnects to succeed is a warning about
-     * the next hundred, not a success to be filed away silently.
-     */
-    private String receipt(Tag21x card, String facts) {
-        String body = facts == null ? RESTING_RECEIPT : facts;
-        if (card == null || !card.struggled()) {
-            return body;
-        }
-        String path = card.readPath();
-        return body + "\nlink   " + card.effort() + (path.isEmpty() ? "" : " · " + path);
-    }
+            @Override public void progress(int done, int total) {
+                post(() -> {
+                    done0 = done;
+                    total0 = total;
+                    show(Scene.WRITING);
+                });
+            }
 
-    private Outcome handle(Tag21x card, String target, boolean inspect, boolean allow,
-                           long revision) throws IOException, Tag21x.Refusal {
-        Tag21x.Inspection before = card.inspect();
-        String identity = "tag    " + before.profile.name + " \u00b7 " + before.profile.capacity
-                + " NDEF bytes\nuid    " + before.uidHex();
-        String problem = before.unsafe();
-        if (problem != null) {
-            return new Outcome(Nb.TERRACOTTA, "Refused", problem, receipt(card, identity), SOUND_FAIL);
-        }
-
-        byte[] original = card.readArea();
-        if (original.length != before.profile.capacity) {
-            return new Outcome(Nb.TERRACOTTA, "Unexpected geometry",
-                    "Read " + original.length + " bytes where " + before.profile.capacity
-                            + " were expected. Nothing was written.", receipt(card, identity), SOUND_FAIL);
-        }
-        String held = Ndef.decodeArea(original);
-
-        if (inspect) {
-            String label = held != null
-                    ? held
-                    : (Ndef.isEmpty(original, before.profile.capacity) ? "(blank)" : "(content this app does not recognise)");
-            return new Outcome(Nb.SKY, "Inspected",
-                    held != null ? "This card points at " + held
-                            : "No recognisable URL record on this card.",
-                    receipt(card, identity + "\nheld   " + label), SOUND_VERIFIED);
-        }
-
-        String invalid = Ndef.validate(target);
-        if (invalid != null) {
-            return new Outcome(Nb.TERRACOTTA, "No destination", invalid, receipt(card, identity), SOUND_FAIL);
-        }
-        // History is convenience state, never a write receipt. All list and
-        // persistence changes are serialized on the UI thread, including clear.
-        ui.post(() -> {
-            if (!isDestroyed() && historyRevision == revision) rememberDestination(target);
+            @Override public void checking() {
+                post(() -> show(Scene.PROVING));
+            }
         });
-
-        byte[] area;
-        try {
-            area = Ndef.encodeArea(target, before.profile, original);
-        } catch (IllegalArgumentException e) {
-            return new Outcome(Nb.TERRACOTTA, "Link does not fit", e.getMessage(), receipt(card, identity), SOUND_FAIL);
+        // Kept before anything can interrupt this thread or replace the screen.
+        unfinished = r.recovery;
+        // Permission is for one attempt, unless the card left before it was used.
+        if (r.verdict != CardJob.Verdict.MOVED) permit = null;
+        boolean good = r.verdict.isVerifiedWrite() || r.verdict == CardJob.Verdict.ALREADY;
+        boolean confirmed = r.verdict == CardJob.Verdict.ALREADY && request.recovery != null && r.recovery == null;
+        if (r.card != null && (r.verdict.isVerifiedWrite() || confirmed)) PROVEN.add(r.card.uidHex());
+        if (good) {
+            lastCard = id;
+            lastCardAt = SystemClock.elapsedRealtime();
         }
-
-        boolean resumable = Ndef.isOurStagedWrite(original, area);
-        String heldLabel = held != null
-                ? held
-                : resumable
-                ? "(an interrupted write by this app)"
-                : Ndef.isEmpty(original, before.profile.capacity) ? "(blank)" : "(content this app does not recognise)";
-        String facts = identity + "\nheld   " + heldLabel;
-
-        if (target.equals(held)) {
-            return new Outcome(Nb.SKY, "Already done",
-                    "This card already carries the destination. The readback matched.",
-                    receipt(card, facts), SOUND_VERIFIED);
-        }
-
-        if (!allow && !resumable) {
-            if (held == null && !Ndef.isEmpty(original, before.profile.capacity)) {
-                return new Outcome(Nb.TERRACOTTA, "Unfamiliar content",
-                        "This card holds data this app does not recognise. Nothing was written."
-                                + " Turn on OVERWRITE UNKNOWN if you are sure it is yours.",
-                        receipt(card, facts), SOUND_FAIL);
-            }
-            if (Ndef.hidesDataUnderEmptyTlv(original, area.length)) {
-                return new Outcome(Nb.TERRACOTTA, "Occupied write region",
-                        "The NDEF message is empty but the region to be written holds data."
-                                + " Nothing was written.",
-                        receipt(card, facts), SOUND_FAIL);
-            }
-        }
-
-        // Only the pages that would actually change are sent. A card that tore
-        // part-way through its last presentation keeps everything that already
-        // took, so the second tap is short — which is the point, because the
-        // link that failed the long way round is the same one being asked
-        // again.
-        //
-        // The stage moves before each attempt, not after it: a write that
-        // threw may still have reached the tag, so the failure copy must never
-        // claim the card is untouched once a page has been sent.
-        List<Ndef.Step> plan = Ndef.writePlan(target, original, before.profile);
-        for (int i = 0; i < plan.size(); i++) {
-            writeStage = STAGE_WRITING;
-            Ndef.Step step = plan.get(i);
-            card.writePage(step.page, step.data);
-            if (i == plan.size() - 1) {
-                writeStage = STAGE_COMMITTED;
-            }
-        }
-
-        // The write is not the evidence. The readback of the whole advertised
-        // area is, together with the preserved tail beyond what we wrote and an
-        // unchanged identity and configuration.
-        byte[] observed = card.readArea();
-        byte[] expected = Arrays.copyOf(original, original.length);
-        System.arraycopy(area, 0, expected, 0, area.length);
-        if (!Arrays.equals(observed, expected)) {
-            return new Outcome(Nb.TERRACOTTA, "Readback differs",
-                    "The full user-area readback does not match the intended write and the"
-                            + " preserved tail. Set this card aside.", receipt(card, facts), SOUND_FAIL);
-        }
-        Tag21x.Inspection after = card.inspect();
-        if (!after.sameAs(before)) {
-            return new Outcome(Nb.TERRACOTTA, "Identity changed",
-                    "Tag identity or protected configuration changed during the write."
-                            + " Set this card aside.", receipt(card, facts), SOUND_FAIL);
-        }
-
-        written++;
-        return new Outcome(Nb.SAGE, resumable ? "Finished" : "Written",
-                "Verified by full readback. Remove the card.",
-                receipt(card, identity + "\nnow    " + target + "\nbefore " + heldLabel),
-                SOUND_WRITTEN);
-    }
-
-    private void showUrlProblem(String value) {
-        String problem = value.isEmpty() ? null : Ndef.validate(value);
-        urlProblem.setText(problem == null ? "" : problem);
-        urlProblem.setVisibility(problem == null ? View.GONE : View.VISIBLE);
-    }
-
-    private void post(final Outcome outcome) {
-        ui.post(() -> {
-            if (destroyed) return;
-            paint(outcome.fill, outcome.headline, outcome.detail, outcome.evidence);
-            signal(outcome.sound);
+        if (wobble && r.verdict == CardJob.Verdict.ALREADY) return;
+        post(() -> {
+            if (r.stage != CardJob.Stage.UNTOUCHED && historyRevision == revision) rememberDestination(r.link);
+            result = r;
+            offered = r.permitOnOffer;
+            newLink = false;
+            showingDetails = false;
+            Scene next = Scene.of(r);
+            signal(next);
+            show(next);
         });
     }
 
-    private void paint(int fill, String title, String message, String facts) {
-        Nb.refill(stage, fill);
-        stage.invalidate();
-        headline.setText(title);
-        detail.setText(message == null ? "" : message);
-        detail.setVisibility(message == null || message.isEmpty() ? View.GONE : View.VISIBLE);
-        // Show operational detail only when a card actually produced evidence.
-        // It sits below the mode controls, so their position remains stable.
-        evidence.setVisibility(facts == null || facts.isEmpty() || facts.equals(RESTING_RECEIPT)
-                ? View.GONE : View.VISIBLE);
-        evidence.setText(facts == null || facts.isEmpty() ? RESTING_RECEIPT : facts);
-        counter.setText(written == 1 ? "1 CARD WRITTEN" : written + " CARDS WRITTEN");
-        counter.setVisibility(written > 0 ? View.VISIBLE : View.GONE);
+    private void post(Runnable work) {
+        ui.post(() -> {
+            if (!destroyed) work.run();
+        });
     }
 
-    private void signal(int sound) {
-        if (sound == SOUND_NONE) {
-            return;
+    // ---- Sound and touch ---------------------------------------------------------
+
+    /** The hand is behind the phone, so each kind of ending feels different. */
+    private void signal(Scene outcome) {
+        int tone;
+        long[] pattern;
+        if (outcome == Scene.WRITTEN || outcome == Scene.FINISHED) {
+            tone = ToneGenerator.TONE_PROP_BEEP;
+            pattern = new long[]{0, 60};
+        } else if (outcome.lit() || outcome.ground == Look.LILAC && outcome != Scene.MOVED_READING) {
+            tone = ToneGenerator.TONE_PROP_ACK;
+            pattern = new long[]{0, 40, 60, 40};
+        } else if (outcome == Scene.MOVED || outcome == Scene.MOVED_READING) {
+            tone = -1;
+            pattern = new long[]{0, 30};
+        } else if (outcome.ground == Look.PINK || outcome.ground == Look.CORAL) {
+            tone = ToneGenerator.TONE_PROP_NACK;
+            pattern = new long[]{0, 300, 100, 80, 100, 300};
+        } else {
+            tone = ToneGenerator.TONE_PROP_NACK;
+            pattern = new long[]{0, 120, 100, 120};
         }
+        vibrate(pattern);
+        if (tone < 0) return;
         if (tones == null) {
             try {
                 tones = new ToneGenerator(AudioManager.STREAM_MUSIC, 90);
             } catch (RuntimeException e) {
-                tones = null;
+                return;
             }
         }
-        if (tones != null) {
-            if (sound == SOUND_WRITTEN) {
-                tones.startTone(ToneGenerator.TONE_PROP_BEEP, 120);
-            } else if (sound == SOUND_VERIFIED) {
-                tones.startTone(ToneGenerator.TONE_PROP_ACK, 180);
-            } else {
-                tones.startTone(ToneGenerator.TONE_PROP_NACK, 400);
-            }
-        }
-        long[] pattern = sound == SOUND_WRITTEN
-                ? new long[]{0, 60}
-                : sound == SOUND_VERIFIED
-                ? new long[]{0, 40, 60, 40}
-                : new long[]{0, 200, 100, 200};
-        vibrate(pattern);
+        tones.startTone(tone, tone == ToneGenerator.TONE_PROP_NACK ? 400 : 160);
     }
 
+    @SuppressWarnings("deprecation")
     private void vibrate(long[] pattern) {
-        if (vibrator == null || !vibrator.hasVibrator()) {
-            return;
-        }
+        if (vibrator == null || !vibrator.hasVibrator()) return;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1));
         } else {
@@ -939,11 +1316,9 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
         }
     }
 
-    private static String describe(Throwable e) {
-        String message = e.getMessage();
-        if (message == null || message.isEmpty()) {
-            message = e.getClass().getSimpleName();
-        }
-        return message.endsWith(".") ? message.substring(0, message.length() - 1) : message;
+    /** Test seam: process-wide card memory must not leak between test cases. */
+    static void forgetSession() {
+        unfinished = null;
+        PROVEN.clear();
     }
 }

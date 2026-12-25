@@ -87,7 +87,7 @@ public final class ProfileTest {
         for (int cut = 0; cut <= full.size(); cut++) {
             byte[] partial = original.clone();
             for (int i = 0; i < cut; i++) apply(partial, full.get(i));
-            if (cut > 0 && cut < full.size()) check(Ndef.isOurStagedWrite(partial, target), "Staged recovery");
+            check(Ndef.recoveryMatches(partial, original, target), "Every torn prefix is attributable");
             for (Ndef.Step step : Ndef.writePlan(url, partial, p)) {
                 p.assertSafePage(step.page, step.data);
                 apply(partial, step);

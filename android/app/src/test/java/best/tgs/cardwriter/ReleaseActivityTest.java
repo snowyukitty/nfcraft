@@ -63,7 +63,7 @@ public class ReleaseActivityTest {
             assertEquals("https://example.com/new?x=1", prefs.getString("url", ""));
             assertTrue(prefs.getBoolean("inspect_only", false));
             assertTrue(prefs.getString("recent_urls_v1", "").contains("new?x=1"));
-            assertEquals("ON", ((TextView) activity.findViewById(R.id.inspectOnlyState)).getText().toString());
+            assertTrue(((android.widget.RadioButton) activity.findViewById(R.id.modeRead)).isChecked());
         }
     }
 
@@ -99,8 +99,10 @@ public class ReleaseActivityTest {
         try (ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity activity = controller.get();
             ScanGate gate = gate(activity);
-            for (int id : new int[]{R.id.help, R.id.privacy, R.id.recentUrls}) {
-                activity.findViewById(id).performClick();
+            Runnable[] openers = {() -> activity.findViewById(R.id.help).performClick(), activity::showPrivacy,
+                    () -> activity.findViewById(R.id.recentUrls).performClick()};
+            for (Runnable open : openers) {
+                open.run();
                 assertFalse(gate.beginScan());
                 activity.onTagDiscovered(null); // must return before accessing even a tag object
                 ShadowAlertDialog.getLatestAlertDialog().dismiss();
@@ -112,27 +114,6 @@ public class ReleaseActivityTest {
             }
             controller.pause();
             assertFalse(gate.beginScan());
-        }
-    }
-
-    @Test public void overwriteNeedsConfirmationAndNeverSurvivesBackgrounding() {
-        prefs.edit().putBoolean("allow_unknown", true).commit();
-        try (ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup()) {
-            MainActivity activity = controller.get();
-            TextView state = activity.findViewById(R.id.allowUnknownState);
-            assertEquals("OFF", state.getText().toString());
-            activity.findViewById(R.id.allowUnknown).performClick();
-            click(AlertDialog.BUTTON_NEGATIVE);
-            assertEquals("OFF", state.getText().toString());
-            activity.findViewById(R.id.allowUnknown).performClick();
-            click(AlertDialog.BUTTON_POSITIVE);
-            assertEquals("ON", state.getText().toString());
-            AccessibilityNodeInfo info = activity.findViewById(R.id.allowUnknown).createAccessibilityNodeInfo();
-            assertTrue(info.isCheckable());
-            assertTrue(info.isChecked());
-            controller.pause().resume();
-            assertEquals("OFF", state.getText().toString());
-            assertFalse(prefs.contains("allow_unknown"));
         }
     }
 
@@ -176,19 +157,16 @@ public class ReleaseActivityTest {
             root.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY),
                     View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY));
             root.layout(0, 0, 320, 640);
-            android.widget.ScrollView scroll = (android.widget.ScrollView)
-                    ((android.view.ViewGroup) activity.findViewById(android.R.id.content)).getChildAt(0);
+            android.widget.ScrollView scroll = activity.findViewById(R.id.scroll);
+            View panel = activity.findViewById(R.id.panel);
             assertTrue(scroll.getChildAt(0).getHeight() > scroll.getHeight());
-            View privacy = activity.findViewById(R.id.privacy);
             scroll.scrollTo(0, scroll.getChildAt(0).getHeight());
-            assertTrue(privacy.getBottom() - scroll.getScrollY() <= scroll.getHeight());
-            assertTrue(privacy.getHeight() >= 48);
+            assertTrue(panel.getBottom() - scroll.getScrollY() <= scroll.getHeight());
+            // Write or Read is a safety state, so it never scrolls away.
+            View modes = activity.findViewById(R.id.modeControls);
+            assertTrue(modes.getBottom() <= 640 && modes.getHeight() >= 48);
             assertEquals(android.widget.LinearLayout.VERTICAL,
-                    ((android.widget.LinearLayout) activity.findViewById(R.id.modeControls)).getOrientation());
-            TextView overwrite = activity.findViewById(R.id.allowUnknownTitle);
-            assertTrue(overwrite.getLayout().getLineEnd(overwrite.getLineCount() - 1)
-                    >= overwrite.getText().length());
-            assertFalse(((TextView) activity.findViewById(R.id.help)).getLayout().getEllipsisCount(0) > 0);
+                    ((android.widget.LinearLayout) activity.findViewById(R.id.linkActions)).getOrientation());
             android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(320, 640,
                     android.graphics.Bitmap.Config.ARGB_8888);
             root.draw(new android.graphics.Canvas(bitmap));

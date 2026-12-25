@@ -24,7 +24,7 @@ public class PressInteractionTest {
             button.layout(0, 0, 200, 100);
             AtomicInteger clicks = new AtomicInteger();
             button.setOnClickListener(v -> clicks.incrementAndGet());
-            Nb.pressable(button, Nb.FOREST, 10);
+            Look.primary(button);
 
             event(button, MotionEvent.ACTION_DOWN, 30, 30);
             event(button, MotionEvent.ACTION_UP, 30, 30);
@@ -54,20 +54,19 @@ public class PressInteractionTest {
         }
     }
 
-    @Test public void draggingOffInspectControlCannotChangeWriteMode() {
+    @Test public void draggingOffTheModeControlCannotChangeMode() {
         RuntimeFixtures.clearPreferences();
         try (ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup()) {
-            android.view.View control = controller.get().findViewById(R.id.inspectOnly);
-            control.layout(0, 0, 200, 100);
-            android.widget.TextView state = controller.get().findViewById(R.id.inspectOnlyState);
-            assertEquals("OFF", state.getText().toString());
-            event(control, MotionEvent.ACTION_DOWN, 30, 30);
-            event(control, MotionEvent.ACTION_UP, 30, 30);
-            assertEquals("ON", state.getText().toString());
-            event(control, MotionEvent.ACTION_DOWN, 30, 30);
-            event(control, MotionEvent.ACTION_MOVE, 400, 30);
-            event(control, MotionEvent.ACTION_UP, 400, 30);
-            assertEquals("ON", state.getText().toString());
+            android.widget.RadioButton read = controller.get().findViewById(R.id.modeRead);
+            read.layout(0, 0, 200, 100);
+            assertFalse(read.isChecked());
+            event(read, MotionEvent.ACTION_DOWN, 30, 30);
+            event(read, MotionEvent.ACTION_MOVE, 400, 30);
+            event(read, MotionEvent.ACTION_UP, 400, 30);
+            assertFalse(read.isChecked());
+            event(read, MotionEvent.ACTION_DOWN, 30, 30);
+            event(read, MotionEvent.ACTION_UP, 30, 30);
+            assertTrue(read.isChecked());
         }
     }
 

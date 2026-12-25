@@ -31,21 +31,22 @@ public class RecentUrlsActivityTest {
     }
 
     private void save(MainActivity activity, String value) {
+        activity.findViewById(R.id.linkTag).performClick();
         ((EditText) activity.findViewById(R.id.url)).setText(value);
         activity.findViewById(R.id.saveUrl).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
     }
 
     @Test public void savesSelectsRestartsAndClearsWithoutLosingCurrentDestination() {
         ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
         MainActivity activity = controller.get();
         for (int i = 0; i < 12; i++) save(activity, "https://example.com/" + i);
-        assertEquals("Recent (10/10)", ((TextView) activity.findViewById(R.id.recentUrls)).getText().toString());
         activity.findViewById(R.id.recentUrls).performClick();
         AlertDialog list = ShadowAlertDialog.getLatestAlertDialog();
         assertEquals(10, list.getListView().getCount());
         assertEquals("https://example.com/11", list.getListView().getAdapter().getItem(0));
         list.getListView().performItemClick(null, 3, 3);
-        assertEquals("https://example.com/8", ((EditText) activity.findViewById(R.id.url)).getText().toString());
+        assertEquals("https://example.com/8", ((TextView) activity.findViewById(R.id.linkShown)).getText().toString());
         controller.pause().stop().destroy();
         controller = Robolectric.buildActivity(MainActivity.class).setup();
         activity = controller.get();
@@ -66,7 +67,7 @@ public class RecentUrlsActivityTest {
         assertEquals("https://example.com/8", prefs.getString("url", ""));
         controller.pause().stop().destroy();
         controller = Robolectric.buildActivity(MainActivity.class).setup();
-        assertEquals("Recent (0/10)", ((TextView) controller.get().findViewById(R.id.recentUrls)).getText().toString());
+        assertEquals("https://example.com/8", ((TextView) controller.get().findViewById(R.id.linkShown)).getText().toString());
         controller.pause().stop().destroy();
     }
 

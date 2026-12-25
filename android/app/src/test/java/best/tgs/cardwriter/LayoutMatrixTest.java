@@ -51,11 +51,6 @@ public class LayoutMatrixTest {
                     button.getLayout().getHeight() <= button.getHeight()
                             - button.getCompoundPaddingTop() - button.getCompoundPaddingBottom());
         }
-        if (view.getId() == R.id.inspectOnlyTitle || view.getId() == R.id.allowUnknownTitle) {
-            TextView label = (TextView) view;
-            assertTrue(context + " clipped mode label", label.getLayout().getHeight()
-                    <= label.getHeight() - label.getCompoundPaddingTop() - label.getCompoundPaddingBottom());
-        }
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
             for (int i = 0; i < group.getChildCount(); i++) {
