@@ -26,6 +26,7 @@ public final class JobTest {
             foreignStagedHeaderIsNeverResumed(p);
             permitIsForOneCardAndOneContent(p);
             swappedCardIsNeverWritten(p);
+            alreadyIsProvenToo(p);
         }
         System.out.println("PASS: " + checks + " whole-presentation assertions.");
     }
@@ -33,7 +34,7 @@ public final class JobTest {
     private static CardJob.Result tap(Field field, String link, boolean readOnly,
                                       CardJob.Permit permit, Ndef.Recovery recovery) {
         field.exchanges = 0;
-        return CardJob.run(field, new CardJob.Request(link, readOnly, permit, recovery), QUIET);
+        return CardJob.run(field, new CardJob.Request(field.card.uid(), link, readOnly, permit, recovery), QUIET);
     }
 
     private static void ordinary(TagProfile p) {
@@ -128,7 +129,39 @@ public final class JobTest {
         is(CardJob.Verdict.UNFAMILIAR, tap(new Field(card), LINK, false, r.permitOnOffer, null).verdict);
         is(0, card.writes);
         card.memory[36] = 7;
+        // Approved content replaced by a perfectly ordinary link: not what was approved.
+        byte[] approved = card.memory.clone();
+        System.arraycopy(Ndef.encodeArea("https://example.com/theirs", p), 0, card.memory, 16,
+                Ndef.encodeArea("https://example.com/theirs", p).length);
+        is(CardJob.Verdict.OTHER_CARD, tap(new Field(card), LINK, false, r.permitOnOffer, null).verdict);
+        is(0, card.writes);
+        System.arraycopy(approved, 0, card.memory, 0, approved.length);
+        // A refused first page leaves the card as it was, so it needs permission again.
+        card.nak = true;
+        CardJob.Result refused = tap(new Field(card), LINK, false, r.permitOnOffer, null);
+        is(CardJob.Verdict.WRITE_REFUSED, refused.verdict);
+        card.nak = false; card.writes = 0;
+        is(CardJob.Verdict.UNFAMILIAR, tap(new Field(card), LINK, false, null, refused.recovery).verdict);
+        is(0, card.writes);
         is(CardJob.Verdict.WRITTEN, tap(new Field(card), LINK, false, r.permitOnOffer, null).verdict);
+    }
+
+    /** "Already there" lights the lantern, so it needs the same proof as a write. */
+    private static void alreadyIsProvenToo(TagProfile p) {
+        SimCard card = new SimCard(p, 1);
+        byte[] blank = card.area();
+        tap(new Field(card), LINK, false, null, null);
+        Ndef.Recovery record = new Ndef.Recovery(card.uid(), blank, LINK);
+        is(CardJob.Verdict.ALREADY, tap(new Field(card), LINK, false, null, record).verdict);
+        card.memory[16 + p.capacity - 1] ^= 1; // a byte this app promised to preserve
+        is(CardJob.Verdict.MISMATCH, tap(new Field(card), LINK, false, null, record).verdict);
+        card.memory[16 + p.capacity - 1] ^= 1;
+        Field f = new Field(card);
+        tap(f, LINK, false, null, null);
+        for (int cut = 0; cut < f.exchanges; cut++) {
+            Field g = new Field(card); g.dieAfter = cut;
+            is(CardJob.Verdict.MOVED, tap(g, LINK, false, null, null).verdict);
+        }
     }
 
     /** At every exchange, lose the link twice and have another card answer the reconnect. */
@@ -144,13 +177,11 @@ public final class JobTest {
             if (first.writes > 0) {
                 ok(Arrays.equals(before, second.memory));
                 ok(!r.verdict.isVerifiedWrite());
-            } else if (r.verdict.isVerifiedWrite()) {
-                // The swap landed inside the first inspection: the whole job
-                // restarted on the second card and is honestly about it.
-                ok(Arrays.equals(r.card.uid, second.uid()));
-                is(LINK, Ndef.decodeArea(second.area()));
             } else {
+                // Even inside the very first look, the presentation belongs to
+                // the card that started it.
                 ok(Arrays.equals(before, second.memory));
+                ok(!r.verdict.isVerifiedWrite());
             }
         }
     }

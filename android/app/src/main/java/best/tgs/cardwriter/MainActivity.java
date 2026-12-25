@@ -98,6 +98,9 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
      * and contents stay in memory only.
      */
     private static volatile Ndef.Recovery unfinished;
+    /** The activity on screen, so a card outlived by its activity still reports somewhere. */
+    private static MainActivity front;
+    private static CardJob.Result undelivered;
     private static final Set<String> PROVEN = Collections.synchronizedSet(new LinkedHashSet<>());
 
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -138,6 +141,7 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
     private Vibrator vibrator;
     private boolean destroyed;
     private String pendingSharedUrl;
+    private boolean askingShare;
 
     // The NFC callback is a binder thread and may not read a View. These are
     // what it is allowed to see; they change only while no card is running.
@@ -305,11 +309,13 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
                 half.setGravity(android.view.Gravity.CENTER);
             } else {
                 // A start drawable sticks to the edge, so centre the icon and word as one.
-                half.addOnLayoutChangeListener((v, l, top, right, b, ol, ot, or, ob) -> {
+                half.getViewTreeObserver().addOnPreDrawListener(() -> {
                     float word = half.getPaint().measureText(half.getText().toString());
-                    int start = Math.max(Look.dp(this, 8), Math.round((right - l - word - Look.dp(this, 32)) / 2));
-                    if (start != half.getPaddingStart()) half.post(() -> half.setPaddingRelative(
-                            start, half.getPaddingTop(), 0, half.getPaddingBottom()));
+                    int start = Math.max(Look.dp(this, 8),
+                            Math.round((half.getWidth() - word - Look.dp(this, 32)) / 2));
+                    if (start == half.getPaddingStart()) return true;
+                    half.setPaddingRelative(start, half.getPaddingTop(), 0, half.getPaddingBottom());
+                    return false;
                 });
             }
         }
@@ -333,9 +339,14 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
             bottom = insets.getSystemWindowInsetBottom();
         }
         boolean landscape = findViewById(R.id.stageScroll) != null;
-        root.setPadding(landscape ? 0 : left, 0, right, bottom);
-        stage.setPadding(landscape ? left : 0, top, 0, stage.getPaddingBottom());
-        if (landscape) ((View) findViewById(R.id.scroll).getParent()).setPadding(0, top, 0, 0);
+        if (landscape) {
+            root.setPadding(0, 0, right, 0);
+            stage.setPadding(left, top, 0, bottom);
+            ((View) findViewById(R.id.scroll).getParent()).setPadding(0, top, 0, bottom);
+        } else {
+            root.setPadding(left, 0, right, bottom);
+            stage.setPadding(0, top, 0, stage.getPaddingBottom());
+        }
         return insets;
     }
 
@@ -540,9 +551,12 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
             String was = r.held != null ? r.held : getString(r.content == CardJob.Content.BLANK
                     ? R.string.content_blank : r.content == CardJob.Content.OUR_INTERRUPTED_WRITE
                     ? R.string.content_ours : R.string.content_unknown);
-            fact(text, r.verdict.isVerifiedWrite() ? R.string.fact_before : R.string.fact_holds, was);
+            fact(text, r.stage != CardJob.Stage.UNTOUCHED ? R.string.fact_before : R.string.fact_holds, was);
         }
-        if (r.verdict.isVerifiedWrite()) fact(text, R.string.fact_now, r.link);
+        if (r.stage != CardJob.Stage.UNTOUCHED) {
+            fact(text, R.string.fact_now, r.verdict.isVerifiedWrite() ? r.link
+                    : getString(R.string.content_unconfirmed));
+        }
         if (!r.effort.isEmpty()) fact(text, R.string.fact_contact, r.effort);
         if (!r.diagnostic.isEmpty()) fact(text, R.string.fact_note, r.diagnostic);
         return text.toString();
@@ -651,9 +665,11 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
             url.requestFocus();
             return;
         }
-        endEdit();
+        // The new link, or the question about it, is in place before scanning
+        // resumes: a card already on the phone must never get the old one.
         if (!value.equals(link)) setLink(value, false, null);
         else rememberDestination(value);
+        endEdit();
     }
 
     private void endEdit() {
@@ -967,6 +983,7 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
 
     private void confirmSharedUrl() {
         final String value = pendingSharedUrl;
+        if (value == null || askingShare) return;
         if (ScanGate.busy()) {
             // Kept, and asked about as soon as the card is finished.
             toast(R.string.share_waiting);
@@ -981,7 +998,9 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
                     // Imported links begin in Read, even on a warm launch.
                     setLink(value, true, null);
                 }));
+        askingShare = dialog != null;
         if (dialog != null) dialog.setOnDismissListener(d -> {
+            askingShare = false;
             // A recreated activity asks again; only an answer settles it.
             if (!isChangingConfigurations()) pendingSharedUrl = null;
             scanGate.endModal();
@@ -1132,8 +1151,11 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
             registerReceiver(adapterChanges, filter);
         }
         scanGate.resume();
+        front = this;
         refreshReader();
         stageView.replay();
+        if (undelivered != null) settle(undelivered);
+        if (!ScanGate.busy()) confirmSharedUrl();
     }
 
     private void refreshReader() {
@@ -1161,6 +1183,7 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
     @Override
     protected void onPause() {
         scanGate.pause();
+        if (front == this) front = null;
         // Permission to replace unfamiliar content never survives leaving the app.
         permit = null;
         ui.removeCallbacks(expirePermit);
@@ -1187,7 +1210,8 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
         // Reader mode can rediscover a tag while the previous pass is still
         // closing. Only one NFC technology may be connected at a time, so this
         // has to be a compare-and-set, not a check followed by a set.
-        if (!scanGate.beginScan()) {
+        CardJob.Request request = tag == null ? null : admit(tag.getId());
+        if (request == null) {
             return;
         }
         try {
@@ -1201,19 +1225,33 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
                 });
                 return;
             }
-            present(nfcA, tag.getId());
+            present(nfcA, request);
         } finally {
-            scanGate.finishScan();
-            post(() -> {
-                if (pendingSharedUrl != null && !ScanGate.busy() && scanGate.ready()) confirmSharedUrl();
-            });
+            release();
         }
     }
 
-    /** Runs one card with the link, mode and permission frozen at first contact. */
-    void present(NfcA nfcA, byte[] id) {
-        CardJob.Permit granted = SystemClock.elapsedRealtime() < permitUntil ? permit : null;
-        CardJob.Request request = new CardJob.Request(link, readOnly, granted, unfinished);
+    /** Admits one card and freezes its link, mode and permission in the same step. */
+    CardJob.Request admit(byte[] id) {
+        CardJob.Request[] job = new CardJob.Request[1];
+        boolean admitted = scanGate.beginScan(() -> job[0] = new CardJob.Request(id, link, readOnly,
+                SystemClock.elapsedRealtime() < permitUntil ? permit : null, unfinished));
+        return admitted ? job[0] : null;
+    }
+
+    /** Whichever activity is on screen now may have been waiting for this card. */
+    void release() {
+        scanGate.finishScan();
+        ui.post(() -> {
+            MainActivity shown = front;
+            if (shown == null || ScanGate.busy()) return;
+            shown.refreshReader();
+            if (shown.scanGate.ready()) shown.confirmSharedUrl();
+        });
+    }
+
+    void present(NfcA nfcA, CardJob.Request request) {
+        final byte[] id = request.uid;
         final long revision = historyRevision;
         final boolean wobble = scene.lit() && java.util.Arrays.equals(id, lastCard)
                 && SystemClock.elapsedRealtime() - lastCardAt < SAME_CARD_MS;
@@ -1254,16 +1292,30 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
             lastCardAt = SystemClock.elapsedRealtime();
         }
         if (wobble && r.verdict == CardJob.Verdict.ALREADY) return;
-        post(() -> {
-            if (r.stage != CardJob.Stage.UNTOUCHED && historyRevision == revision) rememberDestination(r.link);
-            result = r;
-            offered = r.permitOnOffer;
-            newLink = false;
-            showingDetails = false;
-            Scene next = Scene.of(r);
-            signal(next);
-            show(next);
+        ui.post(() -> {
+            MainActivity shown = front != null ? front : destroyed ? null : this;
+            if (shown == null) {
+                // Between two activities. The next one must not claim a clean start.
+                undelivered = r;
+                return;
+            }
+            if (shown == this && r.stage != CardJob.Stage.UNTOUCHED && historyRevision == revision) {
+                rememberDestination(r.link);
+            }
+            shown.settle(r);
         });
+    }
+
+    /** Shows how a card ended. */
+    private void settle(CardJob.Result r) {
+        undelivered = null;
+        result = r;
+        offered = r.permitOnOffer;
+        newLink = false;
+        showingDetails = false;
+        Scene next = Scene.of(r);
+        signal(next);
+        show(next);
     }
 
     private void post(Runnable work) {
@@ -1319,6 +1371,8 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
     /** Test seam: process-wide card memory must not leak between test cases. */
     static void forgetSession() {
         unfinished = null;
+        undelivered = null;
+        front = null;
         PROVEN.clear();
     }
 }

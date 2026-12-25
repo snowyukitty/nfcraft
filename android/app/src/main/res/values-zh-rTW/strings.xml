@@ -41,8 +41,8 @@
     <string name="hidden_detail">連結要放的位置有資料，沒有寫入任何東西。</string>
     <string name="wait_same_title">再貼一次同一張卡片</string>
     <string name="wait_same_detail">只會取代這一張。</string>
-    <string name="other_card_title">這是另一張卡片</string>
-    <string name="other_card_detail">沒有寫入任何東西，剛才的許可已取消。</string>
+    <string name="other_card_title">這不是同一張卡片</string>
+    <string name="other_card_detail">卡片或內容已經不同。沒有寫入任何東西，剛才的許可也已取消。</string>
     <string name="too_long_title">連結太長了</string>
     <string name="too_long_detail">這張卡片放不下，沒有寫入任何東西。</string>
     <string name="too_long_sizes">需要 %1$d 位元組，這張 %2$s 只有 %3$d。沒有寫入任何東西。</string>
@@ -118,6 +118,7 @@
     <string name="content_blank">空白</string>
     <string name="content_unknown">無法辨識</string>
     <string name="content_ours">nfcraft 尚未寫完的內容</string>
+    <string name="content_unconfirmed">尚未確認</string>
     <string name="email_support">寄信給支援</string>
     <string name="email_unavailable">沒有可用的郵件 App。請用你慣用的信箱聯絡 %1$s。</string>
     <string name="nfc_settings">開啟 NFC 設定</string>

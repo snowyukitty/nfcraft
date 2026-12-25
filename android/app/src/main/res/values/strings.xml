@@ -43,8 +43,8 @@
     <string name="hidden_detail">There is data where your link would go. Nothing was written.</string>
     <string name="wait_same_title">Hold the same card again</string>
     <string name="wait_same_detail">Only this card will be replaced.</string>
-    <string name="other_card_title">That\'s a different card</string>
-    <string name="other_card_detail">Nothing was written. The permission has been cancelled.</string>
+    <string name="other_card_title">That isn\'t the same card</string>
+    <string name="other_card_detail">The card or its contents changed. Nothing was written, and the permission has been cancelled.</string>
     <string name="too_long_title">This link is too long</string>
     <string name="too_long_detail">It doesn\'t fit on this card. Nothing was written.</string>
     <string name="too_long_sizes">It needs %1$d bytes. This %2$s has room for %3$d. Nothing was written.</string>
@@ -120,6 +120,7 @@
     <string name="content_blank">Empty</string>
     <string name="content_unknown">Not recognised</string>
     <string name="content_ours">An unfinished nfcraft write</string>
+    <string name="content_unconfirmed">Not confirmed</string>
     <string name="email_support">Email support</string>
     <string name="email_unavailable">No email app is available. Contact %1$s from your preferred email service.</string>
     <string name="nfc_settings">Open NFC settings</string>

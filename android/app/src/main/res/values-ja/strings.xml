@@ -41,8 +41,8 @@
     <string name="hidden_detail">リンクを入れる場所にデータがあります。何も書き込んでいません。</string>
     <string name="wait_same_title">同じカードをもう一度</string>
     <string name="wait_same_detail">置き換えるのはこのカードだけです。</string>
-    <string name="other_card_title">別のカードです</string>
-    <string name="other_card_detail">何も書き込んでいません。置き換えの許可は取り消しました。</string>
+    <string name="other_card_title">同じカードではありません</string>
+    <string name="other_card_detail">カードか内容が変わっています。何も書き込まず、置き換えの許可も取り消しました。</string>
     <string name="too_long_title">リンクが長すぎます</string>
     <string name="too_long_detail">このカードには入りません。何も書き込んでいません。</string>
     <string name="too_long_sizes">%1$dバイト必要ですが、この%2$sは%3$dバイトまでです。何も書き込んでいません。</string>
@@ -118,6 +118,7 @@
     <string name="content_blank">空</string>
     <string name="content_unknown">判別できない内容</string>
     <string name="content_ours">nfcraftの途中の書き込み</string>
+    <string name="content_unconfirmed">未確認</string>
     <string name="email_support">サポートにメール</string>
     <string name="email_unavailable">使えるメールアプリがありません。お使いのメールから %1$s へご連絡ください。</string>
     <string name="nfc_settings">NFC設定を開く</string>

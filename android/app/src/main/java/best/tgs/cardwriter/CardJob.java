@@ -70,8 +70,11 @@ final class CardJob {
         final boolean readOnly;
         final Permit permit;
         final Ndef.Recovery recovery;
+        /** The card that started this presentation, as the platform reported it. */
+        final byte[] uid;
 
-        Request(String link, boolean readOnly, Permit permit, Ndef.Recovery recovery) {
+        Request(byte[] uid, String link, boolean readOnly, Permit permit, Ndef.Recovery recovery) {
+            this.uid = uid.clone();
             this.link = link;
             this.readOnly = readOnly;
             this.permit = permit;
@@ -195,6 +198,11 @@ final class CardJob {
 
     private Result handle() throws IOException, Tag21x.Refusal {
         before = tag.inspect();
+        if (!Arrays.equals(request.uid, before.uid)) {
+            // The link dropped during the very first look and another card
+            // answered. It may be a fine card, but it is not this presentation.
+            return end(Verdict.MOVED, "Another card answered.");
+        }
         String problem = before.unsafe();
         if (problem != null) {
             return end(Verdict.PROTECTED, problem);
@@ -222,12 +230,22 @@ final class CardJob {
             return end(Verdict.OTHER_CARD, null);
         }
         if (request.link.equals(held)) {
+            // Shown as proven, so it is held to the same proof as a write.
+            if (recordIsForThisCard() && !Arrays.equals(original, completed(request.recovery))) {
+                return end(Verdict.MISMATCH, "The link reads back, but other bytes changed during the earlier write.");
+            }
+            if (!tag.inspect().sameAs(before)) {
+                return end(Verdict.IDENTITY_CHANGED, "Identity or protected configuration changed while reading.");
+            }
             return end(Verdict.ALREADY, null);
         }
 
         // Resume only what this app can attribute to its own recorded
         // operation on this very card, page by page.
+        // An untouched card shows no trace of that operation, so it needs the
+        // same permission it needed the first time.
         boolean resuming = request.recovery != null
+                && !Arrays.equals(original, request.recovery.original)
                 && request.recovery.matches(before.uid, request.link, original, area);
         if (resuming) {
             content = Content.OUR_INTERRUPTED_WRITE;
@@ -238,6 +256,10 @@ final class CardJob {
             if (content == Content.UNFAMILIAR || hidden) {
                 content = Content.UNFAMILIAR;
                 return end(Verdict.UNFAMILIAR, null);
+            }
+            if (request.permit != null) {
+                // Same card, but not the content the operator agreed to replace.
+                return end(Verdict.OTHER_CARD, "The card's content changed after it was approved.");
             }
         }
 
@@ -273,6 +295,14 @@ final class CardJob {
             return end(Verdict.IDENTITY_CHANGED, "Identity or protected configuration changed during the write.");
         }
         return end(resuming ? Verdict.FINISHED : Verdict.WRITTEN, null);
+    }
+
+    /** What the card must hold, byte for byte, if the recorded write is complete. */
+    private byte[] completed(Ndef.Recovery record) {
+        byte[] whole = record.original.clone();
+        byte[] area = Ndef.encodeArea(record.target, before.profile, record.original);
+        System.arraycopy(area, 0, whole, 0, area.length);
+        return whole;
     }
 
     private boolean recordIsForThisCard() {

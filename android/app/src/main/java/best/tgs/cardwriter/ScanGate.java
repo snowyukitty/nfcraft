@@ -15,9 +15,12 @@ final class ScanGate {
     synchronized void resume() { foreground = true; }
     synchronized void pause() { foreground = false; }
     synchronized boolean ready() { return foreground && modals == 0; }
-    synchronized boolean beginScan() {
+    synchronized boolean beginScan() { return beginScan(() -> { }); }
+    /** Takes the job's snapshot in the same step, so a pause or edit cannot fall in between. */
+    synchronized boolean beginScan(Runnable snapshot) {
         if (!ready() || running || !PROCESS_OPERATION.compareAndSet(false, true)) return false;
         running = true;
+        snapshot.run();
         return true;
     }
     /** True while any card operation in this process is still closing. */

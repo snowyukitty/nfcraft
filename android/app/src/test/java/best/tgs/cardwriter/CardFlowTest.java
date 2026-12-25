@@ -77,11 +77,12 @@ public class CardFlowTest {
     private static void tap(MainActivity a, SimCard next, int exchanges) {
         card = next;
         budget = exchanges;
-        assertTrue("admission", gate(a).beginScan());
+        CardJob.Request job = a.admit(next.uid());
+        assertNotNull("admission", job);
         try {
-            a.present(Shadow.newInstanceOf(NfcA.class), next.uid());
+            a.present(Shadow.newInstanceOf(NfcA.class), job);
         } finally {
-            gate(a).finishScan();
+            a.release();
         }
         idle();
     }
@@ -164,7 +165,9 @@ public class CardFlowTest {
                 tap(a, one, 0);
                 says(a, R.string.still_partial_title);
                 tap(a, one, -1);
+                // When not even the first page arrived, it is simply written.
                 assertTrue(text(a, R.id.headline).equals(a.getString(R.string.finished_title))
+                        || text(a, R.id.headline).equals(a.getString(R.string.written_title))
                         || text(a, R.id.headline).equals(a.getString(R.string.already_title)));
                 assertEquals(LINK, Ndef.decodeArea(one.area()));
                 assertEquals("1 card done", text(a, R.id.counter));
@@ -312,6 +315,69 @@ public class CardFlowTest {
                 click(button);
             }
             assertEquals("https://example.org/other", prefs.getString("url", ""));
+        }
+    }
+
+    @Test public void doneNeverReopensScanningWithTheOldLink() {
+        try (ActivityController<MainActivity> c = open()) {
+            MainActivity a = c.get();
+            // A card resting on the phone is reported the instant reader mode returns.
+            shadowOf(Looper.getMainLooper()).idle();
+            a.findViewById(R.id.linkTag).performClick();
+            ((EditText) a.findViewById(R.id.url)).setText("https://example.org/new");
+            java.util.List<String> admitted = new java.util.ArrayList<>();
+            Thread field = new Thread(() -> {
+                long end = System.nanoTime() + 3_000_000_000L;
+                while (System.nanoTime() < end) {
+                    CardJob.Request job = a.admit(new byte[7]);
+                    if (job != null) { admitted.add(job.link); return; }
+                }
+            });
+            field.start();
+            a.findViewById(R.id.saveUrl).performClick();
+            field.join();
+            assertEquals(java.util.Collections.singletonList("https://example.org/new"), admitted);
+            a.release();
+        } catch (InterruptedException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    @Test public void anAdmittedCardKeepsItsPermissionAcrossAPause() {
+        try (ActivityController<MainActivity> c = open()) {
+            MainActivity a = c.get();
+            tap(a, foreign(1), -1);
+            a.findViewById(R.id.primaryAction).performClick();
+            click(AlertDialog.BUTTON_POSITIVE);
+            SimCard blank = new SimCard(TagProfile.NTAG215, 2);
+            CardJob.Request job = a.admit(blank.uid());
+            c.pause();
+            card = blank;
+            budget = -1;
+            a.present(Shadow.newInstanceOf(NfcA.class), job);
+            a.release();
+            assertEquals("still limited to the approved card", 0, blank.writes);
+        }
+    }
+
+    @Test public void aRecreatedScreenStillTellsHowTheCardEnded() {
+        try (ActivityController<MainActivity> c = open()) {
+            MainActivity old = c.get();
+            SimCard one = new SimCard(TagProfile.NTAG215, 1);
+            card = one;
+            budget = 16;
+            CardJob.Request job = old.admit(one.uid());
+            c.recreate();
+            c.newIntent(new android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(android.content.Intent.EXTRA_TEXT, "https://example.org/shared"));
+            assertNull(ShadowAlertDialog.getLatestAlertDialog());
+            old.present(Shadow.newInstanceOf(NfcA.class), job);
+            old.release();
+            idle();
+            says(c.get(), R.string.partial_title);
+            assertTrue("the waiting share is asked about now",
+                    ShadowAlertDialog.getLatestAlertDialog().isShowing());
+            assertEquals(LINK, prefs.getString("url", ""));
         }
     }
 
