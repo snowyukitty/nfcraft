@@ -12,10 +12,13 @@ as the candidate.
 - `locally_verified`: 94 Android tests, simulator suites, desktop checks, lint
   without errors, printing to a PDF preview on an Android 15 emulator.
 - `NOT_RUN`: physical cards, paper labels, TalkBack by ear.
-- The owner holds the upload key. 0.6.0 / code 9 was signed and installed on the
-  test phone, and is not published. 0.7.0 / code 10 is not signed yet.
-- Next: the owner signs 0.7.0, unlocks the phone for `android/store/TESTING.md`,
-  and creates the Play app record.
+- The owner holds the upload key and signed 0.7.0 / code 10 from `c3d1a02`.
+  Signature, certificate and contents checked; installed over 0.6.0 on the test
+  phone. APK SHA-256
+  `683a513b7a7119abcfa9f75d1ea5eab485d41e669d2c07d3a08b48d4f01c516b`, AAB
+  `962cce062073282a3f780121e496514b3e98b8b4fe8234e305c42de85fc3f637`. Not published.
+- Next: the owner unlocks the phone for `android/store/TESTING.md` and creates the
+  Play app record.
 
 ## Android 0.6.0 release candidate — 2026-12-25
 

@@ -40,13 +40,13 @@ The write engine (`Tag21x`, `Ndef`, `CardJob`) is unchanged.
 | Printing on paper and measuring a label | NOT_RUN |
 | Physical phone and cards | NOT_RUN: the test phone is locked |
 | TalkBack by ear | NOT_RUN |
-| Signed 0.7.0, Play upload, GitHub release | BLOCKED on the owner |
+| Signed 0.7.0 / code 10, by the owner, later the same day | PASS: expected certificate, contents checked, installed on the test phone |
+| Play upload, GitHub release | BLOCKED on the owner and on the phone check |
 
 The owner signed 0.6.0 / code 9 earlier today; its signature, certificate and
 contents were checked and it was installed on the test phone. It is not published.
 
 ## Next
 
-1. The owner signs 0.7.0 with the same key. It installs over 0.6.0.
-2. The owner unlocks the phone; go through `android/store/TESTING.md`.
-3. Then the GitHub release and the Play internal test, each on the owner's word.
+1. The owner unlocks the phone; go through `android/store/TESTING.md`.
+2. Then the GitHub release and the Play internal test, each on the owner's word.
