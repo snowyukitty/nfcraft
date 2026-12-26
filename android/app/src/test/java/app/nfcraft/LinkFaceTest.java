@@ -7,6 +7,10 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.os.Looper;
+import android.print.PrintAttributes;
+import android.print.PrintDocumentAdapter;
+import android.print.PrintJob;
+import android.print.PrintManager;
 import android.widget.ListView;
 
 import java.io.File;
@@ -25,6 +29,9 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.annotation.Implementation;
+import org.robolectric.annotation.Implements;
+import org.robolectric.shadow.api.Shadow;
 import org.robolectric.shadows.ShadowAlertDialog;
 
 import static org.junit.Assert.*;
@@ -110,6 +117,60 @@ public class LinkFaceTest {
             assertTrue(dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled());
             assertTrue("choosing does not close the list", dialog.isShowing());
         }
+    }
+
+    /** The print screen has been asked for, but this one has not been covered yet. */
+    @Implements(PrintManager.class)
+    public static class Printer {
+        static boolean works;
+        @Implementation protected PrintJob print(String name, PrintDocumentAdapter sheet, PrintAttributes asked) {
+            return works ? Shadow.newInstanceOf(PrintJob.class) : null;
+        }
+    }
+
+    @Test @Config(shadows = Printer.class)
+    public void noCardIsAdmittedBetweenTheListAndThePrintScreen() {
+        byte[] card = new SimCard(TagProfile.NTAG215, 9).uid();
+        for (boolean works : new boolean[]{true, false}) {
+            Printer.works = works;
+            RuntimeEnvironment.getApplication().getSharedPreferences("card-writer", Context.MODE_PRIVATE).edit()
+                    .clear().putString("url", LINKS.get(0))
+                    .putString("recent_urls_v1", new org.json.JSONArray(LINKS).toString()).commit();
+            try (ActivityController<MainActivity> c = Robolectric.buildActivity(MainActivity.class).setup()) {
+                c.get().showLabels();
+                shadowOf(Looper.getMainLooper()).idle();
+                AlertDialog list = ShadowAlertDialog.getLatestAlertDialog();
+                list.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+                shadowOf(Looper.getMainLooper()).idle();
+                assertFalse(list.isShowing());
+                if (works) {
+                    assertNull("nothing is written while the print screen opens", c.get().admit(card));
+                    c.pause();
+                    assertNull(c.get().admit(card));
+                    c.resume();
+                } else {
+                    assertEquals(c.get().getString(R.string.labels_unavailable),
+                            org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
+                }
+                assertNotNull("scanning comes back", c.get().admit(card));
+                c.get().release();
+            }
+        }
+    }
+
+    @Test @Config(sdk = 36)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void labelsStayInsideWhatThePrinterCanReach() {
+        assertEquals(24, cells(PrintAttributes.MediaSize.ISO_A4, 0));
+        assertEquals(21, cells(PrintAttributes.MediaSize.NA_LETTER, 0));
+        assertEquals("half an inch of margin leaves two columns", 2 * 7,
+                cells(PrintAttributes.MediaSize.ISO_A4, 500));
+        assertEquals(0, cells(new PrintAttributes.MediaSize("tiny", "tiny", 2000, 3000), 0));
+    }
+
+    private static int cells(PrintAttributes.MediaSize paper, int margin) {
+        return LabelSheet.perPage(RuntimeEnvironment.getApplication(), new PrintAttributes.Builder()
+                .setMediaSize(paper).setMinMargins(new PrintAttributes.Margins(margin, margin, margin, margin)).build());
     }
 
     @Test @Config(sdk = 36, qualifiers = "xhdpi")

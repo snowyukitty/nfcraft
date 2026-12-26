@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.DashPathEffect;
 import android.graphics.Paint;
+import android.graphics.Rect;
 import android.graphics.pdf.PdfDocument;
 import android.os.Bundle;
 import android.os.CancellationSignal;
@@ -14,8 +15,8 @@ import android.print.PrintDocumentAdapter;
 import android.print.PrintDocumentInfo;
 import android.print.pdf.PrintedPdfDocument;
 
-import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -63,15 +64,35 @@ final class LabelSheet extends PrintDocumentAdapter {
         return (places + perPage - 1) / perPage;
     }
 
+    /** The printable part of the page, measured exactly as the document itself will be. */
+    private static Rect printable(PrintedPdfDocument document) {
+        return document.getPageContentRect();
+    }
+
+    private static int perPage(Rect area) {
+        return Math.max(0, columns(area.width())) * Math.max(0, rows(area.height()));
+    }
+
+    static int perPage(Context context, PrintAttributes attributes) {
+        if (attributes.getMediaSize() == null) return 0;
+        PrintedPdfDocument measure = new PrintedPdfDocument(context, attributes);
+        try {
+            return perPage(printable(measure));
+        } finally {
+            measure.close();
+        }
+    }
+
     @Override public void onLayout(PrintAttributes old, PrintAttributes next, CancellationSignal cancel,
             LayoutResultCallback callback, Bundle extras) {
         if (cancel.isCanceled()) {
             callback.onLayoutCancelled();
             return;
         }
-        attributes = next;
-        PrintAttributes.MediaSize size = next.getMediaSize();
-        int perPage = size == null ? 0 : columns(size.getWidthMils() * 0.072f) * rows(size.getHeightMils() * 0.072f);
+        attributes = next.getMinMargins() != null || next.getMediaSize() == null ? next
+                : new PrintAttributes.Builder().setMediaSize(next.getMediaSize())
+                        .setMinMargins(PrintAttributes.Margins.NO_MARGINS).build();
+        int perPage = perPage(context, attributes);
         if (perPage < 1) {
             callback.onLayoutFailed(context.getString(R.string.labels_paper));
             return;
@@ -83,29 +104,41 @@ final class LabelSheet extends PrintDocumentAdapter {
 
     @Override public void onWrite(PageRange[] wanted, ParcelFileDescriptor out, CancellationSignal cancel,
             WriteResultCallback callback) {
+        PageRange[] written = null;
         PrintedPdfDocument document = new PrintedPdfDocument(context, attributes);
-        try (FileOutputStream file = new FileOutputStream(out.getFileDescriptor())) {
-            int perPage = columns(document.getPageWidth()) * rows(document.getPageHeight());
-            int pages = pages(places(links, perPage).size(), perPage);
-            List<PageRange> written = new ArrayList<>();
-            for (int i = 0; i < pages; i++) {
-                if (cancel.isCanceled()) {
-                    callback.onWriteCancelled();
-                    return;
-                }
-                if (!wanted(wanted, i)) continue;
-                PdfDocument.Page page = document.startPage(i);
-                draw(context, page.getCanvas(), document.getPageWidth(), document.getPageHeight(), links, i);
-                document.finishPage(page);
-                written.add(new PageRange(i, i));
-            }
-            document.writeTo(file);
-            callback.onWriteFinished(written.toArray(new PageRange[0]));
+        // The callback comes last, after the file and the document are closed.
+        try (OutputStream file = new ParcelFileDescriptor.AutoCloseOutputStream(out)) {
+            written = write(document, wanted, cancel, file);
         } catch (IOException e) {
-            callback.onWriteFailed(null);
+            written = null;
         } finally {
             document.close();
         }
+        if (cancel.isCanceled()) callback.onWriteCancelled();
+        else if (written == null) callback.onWriteFailed(null);
+        else callback.onWriteFinished(written);
+    }
+
+    /** The pages written, or null when there was nothing to write or the job was cancelled. */
+    private PageRange[] write(PrintedPdfDocument document, PageRange[] wanted, CancellationSignal cancel,
+            OutputStream file) throws IOException {
+        Rect area = printable(document);
+        int perPage = perPage(area);
+        if (perPage < 1) return null;
+        int pages = pages(places(links, perPage).size(), perPage);
+        List<PageRange> written = new ArrayList<>();
+        for (int i = 0; i < pages; i++) {
+            if (!wanted(wanted, i)) continue;
+            if (cancel.isCanceled()) return null;
+            PdfDocument.Page page = document.startPage(i);
+            // This canvas already starts at the corner of the printable part.
+            draw(context, page.getCanvas(), area.width(), area.height(), links, i);
+            document.finishPage(page);
+            written.add(new PageRange(i, i));
+        }
+        if (written.isEmpty() || cancel.isCanceled()) return null;
+        document.writeTo(file);
+        return written.toArray(new PageRange[0]);
     }
 
     private static boolean wanted(PageRange[] ranges, int page) {

@@ -12,6 +12,8 @@
   read are always unlit. A refused card keeps the plain face.
 - The privacy text now says that finished cards' IDs and links are held in memory
   for the count. The IDs already were; the links are new.
+- A finished card whose rewriting fails leaves the string of finished cards until
+  it is proven again. Earlier versions kept counting it.
 
 ## Android 0.6.0 — 2026-12-25
 

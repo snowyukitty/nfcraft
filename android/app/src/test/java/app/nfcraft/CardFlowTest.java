@@ -176,6 +176,25 @@ public class CardFlowTest {
         }
     }
 
+    @Test public void aFinishedCardLeavesTheCountWhileItsRewritingIsUnproven() {
+        try (ActivityController<MainActivity> c = open()) {
+            MainActivity a = c.get();
+            SimCard one = new SimCard(TagProfile.NTAG215, 41);
+            tap(a, one, -1);
+            assertEquals("1 card done", text(a, R.id.counter));
+            a.findViewById(R.id.linkTag).performClick();
+            ((EditText) a.findViewById(R.id.url)).setText("https://example.org/another-place-entirely");
+            a.findViewById(R.id.saveUrl).performClick();
+            idle();
+            tap(a, one, 16);
+            says(a, R.string.partial_title);
+            assertFalse(visible(a, R.id.tally));
+            tap(a, one, -1);
+            says(a, R.string.finished_title);
+            assertEquals("1 card done", text(a, R.id.counter));
+        }
+    }
+
     @Test public void replacingUnfamiliarContentIsOneCardOnceAndNeverSurvivesLeaving() {
         prefs.edit().putBoolean("allow_unknown", true).commit();
         try (ActivityController<MainActivity> c = open()) {

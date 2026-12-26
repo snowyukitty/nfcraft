@@ -28,6 +28,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.print.PrintJob;
 import android.print.PrintManager;
 import android.provider.Settings;
 import android.text.Editable;
@@ -151,6 +152,7 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
     private boolean destroyed;
     private String pendingSharedUrl;
     private boolean askingShare;
+    private boolean printing;
 
     // The NFC callback is a binder thread and may not read a View. These are
     // what it is allowed to see; they change only while no card is running.
@@ -1156,19 +1158,35 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
         next.setOnClickListener(v -> {
             List<String> chosen = new ArrayList<>();
             for (int i = 0; i < entries.size(); i++) if (list.isItemChecked(i)) chosen.add(entries.get(i));
-            dialog.dismiss();
             print(chosen);
+            dialog.dismiss();
         });
     }
 
-    private void print(List<String> chosen) {
+    /**
+     * The list closes before the print screen covers this one. A card resting on
+     * the phone must not be written in between, so scanning stays shut until the
+     * print screen has come and gone.
+     */
+    void print(List<String> chosen) {
+        if (printing || !scanGate.beginModal()) return;
+        printing = true;
         PrintManager printer = (PrintManager) getSystemService(PRINT_SERVICE);
+        PrintJob job = null;
         try {
-            if (printer == null) throw new ActivityNotFoundException();
-            printer.print("nfcraft labels", new LabelSheet(this, chosen), null);
-        } catch (ActivityNotFoundException e) {
-            toast(R.string.labels_unavailable);
+            if (printer != null) job = printer.print("nfcraft labels", new LabelSheet(this, chosen), null);
+        } catch (RuntimeException e) {
+            job = null;
         }
+        if (job != null) return;
+        endPrinting();
+        toast(R.string.labels_unavailable);
+    }
+
+    private void endPrinting() {
+        if (!printing) return;
+        printing = false;
+        scanGate.endModal();
     }
 
     // ---- Moving links to another phone --------------------------------------------
@@ -1259,6 +1277,7 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
         } else {
             registerReceiver(adapterChanges, filter);
         }
+        endPrinting();
         scanGate.resume();
         front = this;
         refreshReader();
@@ -1397,7 +1416,9 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
         if (r.verdict != CardJob.Verdict.MOVED) permit = null;
         boolean good = r.verdict.isVerifiedWrite() || r.verdict == CardJob.Verdict.ALREADY;
         boolean confirmed = r.verdict == CardJob.Verdict.ALREADY && request.recovery != null && r.recovery == null;
-        if (r.card != null && (r.verdict.isVerifiedWrite() || confirmed)) PROVEN.put(r.card.uidHex(), r.link);
+        // Pages were sent and not proven, so the earlier proof no longer describes this card.
+        if (r.stage != CardJob.Stage.UNTOUCHED && !good) PROVEN.remove(key);
+        if (r.card != null && (r.verdict.isVerifiedWrite() || confirmed)) PROVEN.put(key, r.link);
         if (good) {
             lastCard = id;
             lastCardAt = SystemClock.elapsedRealtime();

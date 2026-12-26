@@ -35,7 +35,7 @@ EASY TO KEEP GOING
 • English, 繁體中文 and 日本語. Works with large text and TalkBack labels.
 
 PRIVATE BY DESIGN
-No Internet permission. No account, ads or analytics. Your links stay on your phone.
+No Internet permission. No account, ads or analytics. Your links stay on your phone unless you copy, share or print them.
 
 WHAT YOU NEED
 An Android phone with NFC, and unlocked NTAG213, NTAG215 or NTAG216 cards or stickers. NTAG213 holds shorter links; nfcraft checks before writing. Payment cards, access badges and other chip types are not supported.
@@ -78,7 +78,7 @@ nfcraft：NFC 連結寫卡
 • 支援繁體中文、English、日本語，也支援大字級與 TalkBack 標籤。
 
 從設計就保護隱私
-沒有網路權限，沒有帳號、廣告或分析工具。連結只留在你的手機上。
+沒有網路權限，沒有帳號、廣告或分析工具。除非你自己複製、分享或列印，連結只留在你的手機上。
 
 你需要
 有 NFC 的 Android 手機，以及未鎖定的 NTAG213、NTAG215 或 NTAG216 卡片或貼紙。NTAG213 能放的連結較短，寫入前會先檢查。不支援付款卡、門禁卡和其他晶片。
@@ -121,7 +121,7 @@ WebリンクをNFCカードに書き込み、正しく書けたことまで確�
 • 日本語、English、繁體中文に対応。大きな文字とTalkBackのラベルにも対応しています。
 
 プライバシー
-インターネット権限なし。アカウント、広告、分析ツールもありません。リンクはスマホの中だけに残ります。
+インターネット権限なし。アカウント、広告、分析ツールもありません。自分でコピー、共有、印刷しないかぎり、リンクはスマホの中だけに残ります。
 
 必要なもの
 NFC対応のAndroidスマホと、ロックされていないNTAG213、NTAG215、NTAG216のカードまたはシール。NTAG213に入るリンクは短めで、書き込む前に確認します。決済カード、入館証、その他のチップには対応していません。
