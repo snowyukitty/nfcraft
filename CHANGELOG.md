@@ -1,5 +1,10 @@
 # Changelog
 
+## iPhone core — unreleased
+
+- NTAG213 and NTAG216 join NTAG215, with the same exact profiles as Android.
+  Tested on simulated cards on a hosted Mac. There is still no iPhone app.
+
 ## Android 0.7.0 — 2026-12-26
 
 - Every link has its own lantern face, the same on every phone, so cards that

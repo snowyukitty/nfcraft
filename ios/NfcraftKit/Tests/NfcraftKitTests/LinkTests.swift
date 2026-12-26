@@ -150,7 +150,7 @@ final class LinkTests: XCTestCase {
         XCTAssertEqual(card.exchanges, 0, "an uninspected card is sent nothing")
 
         let other = SimulatedCard()
-        other.version = [0x00, 0x04, 0x04, 0x02, 0x01, 0x00, 0x0F, 0x03] // NTAG213
+        other.version = [0x00, 0x04, 0x04, 0x02, 0x01, 0x00, 0x0E, 0x03] // NTAG212, not supported
         let foreign = try await Tag21x.open(other, pause: noPause)
         await assertThrows { _ = try await foreign.inspect() }
         await assertThrows { _ = try await foreign.readArea() }

@@ -20,7 +20,7 @@ final class PresentationTests: XCTestCase {
         XCTAssertTrue(outcome.verdict.isVerifiedWrite)
         XCTAssertEqual(Ndef.decodeArea(card.area), url)
         XCTAssertEqual(outcome.rememberDestination, url)
-        XCTAssertEqual(outcome.receipt, ["uid    04:11:22:33:44:55:66", "now    " + url, "before (blank)"])
+        XCTAssertEqual(outcome.receipt, ["card   NTAG215", "uid    04:11:22:33:44:55:66", "now    " + url, "before (blank)"])
     }
 
     func testTheTailBeyondTheMessageIsPreserved() async {
@@ -239,16 +239,16 @@ final class PresentationTests: XCTestCase {
         XCTAssertEqual(outcome.verdict, .refused, "B is inspected from scratch and refused")
         XCTAssertEqual(b.writeCommands, 0)
         XCTAssertFalse(b.log.contains { $0.hasPrefix("FAST_READ") })
-        XCTAssertTrue(outcome.receipt.first?.contains("99") ?? false, "the receipt names B, the card actually inspected")
+        XCTAssertTrue(outcome.receipt.contains { $0.hasPrefix("uid") && $0.contains("99") }, "the receipt names B, the card actually inspected")
     }
 
     func testAReconnectDuringInspectionAsksTheNewTagForItsVersionFirst() async {
-        // A leaves before READ 0x82; the reconnect finds B, an NTAG213. B
+        // A leaves before READ 0x82; the reconnect finds B, an NTAG212. B
         // must hear GET_VERSION before any page read, and be refused on it.
         let a = SimulatedCard()
         a.leaveAtExchange = 3
         let b = SimulatedCard()
-        b.version = [0x00, 0x04, 0x04, 0x02, 0x01, 0x00, 0x0F, 0x03]
+        b.version = [0x00, 0x04, 0x04, 0x02, 0x01, 0x00, 0x0E, 0x03]
         let field = Field([a, b])
         let outcome = await Presentation.run(field, .init(destination: url), pause: noPause)
         XCTAssertEqual(outcome.verdict, .unsupportedCard)

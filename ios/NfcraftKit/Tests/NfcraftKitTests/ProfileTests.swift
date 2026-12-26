@@ -150,6 +150,24 @@ final class ProfileTests: XCTestCase {
         }
     }
 
+    /// One supported type replaced by another after a reconnect.
+    func testAnotherSupportedCardAfterAReconnectIsNeverWritten() async {
+        for exchange in 3...40 {
+            let a = SimulatedCard(.ntag213)
+            a.leaveAtExchange = exchange
+            let b = SimulatedCard(.ntag216)
+            b.memory[1] = 0x99
+            b.memory[3] = 0x88 ^ b.memory[0] ^ b.memory[1] ^ b.memory[2]
+            let outcome = await Presentation.run(Field([a, b]), .init(destination: link), pause: noPause)
+            if a.writeCommands > 0 || a.log.contains(where: { $0.hasPrefix("FAST_READ") }) {
+                XCTAssertEqual(b.writeCommands, 0, "exchange \(exchange)")
+                XCTAssertFalse(outcome.verdict.isVerifiedWrite && !a.dead, "exchange \(exchange)")
+            } else if outcome.verdict == .written {
+                XCTAssertEqual(Ndef.decodeArea(b.area), link, "B was inspected from scratch, on its own profile")
+            }
+        }
+    }
+
     func testDataHiddenAfterTheTlvIsNotOverwritten() async {
         let card = SimulatedCard(.ntag213)
         card.memory[16 + 20] = 0x77

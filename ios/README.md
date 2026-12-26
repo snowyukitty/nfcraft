@@ -10,7 +10,8 @@ Mac.
 | File | What it is |
 | --- | --- |
 | `Ndef.swift` | Port of `nfcraft/ndef.py` (via `android/.../Ndef.java`): validation, area encoder, strict decoder, staged/pruned write plan, write fence |
-| `Tag215.swift` | Port of `Tag215.java`: GET_VERSION identity, protected-configuration checks, FAST_READ ladder, retried exchanges, ACK/NAK handling with read-back of swallowed acknowledgements |
+| `TagProfile.swift` | Exact NTAG213, NTAG215 and NTAG216 geometry, from [the shared contract](../docs/ANDROID-TAGS.md) |
+| `Tag21x.swift` | Port of `Tag21x.java`: GET_VERSION identity, protected-configuration checks, FAST_READ ladder, retried exchanges, ACK/NAK handling with read-back of swallowed acknowledgements |
 | `Framing.swift` | CRC_A and a **read-only GET_VERSION probe** that establishes how this platform frames raw commands (see below) |
 | `Presentation.swift` | The per-tap decision logic of `MainActivity.handle()` / `lostContact()`, lifted out of the UI and returning an `Outcome`; `Station` runs one presentation at a time |
 | `RecentURLs.swift` | Port of `RecentUrls.java`: ten valid, distinct, most-recent-first destinations |
@@ -27,7 +28,7 @@ Deliberate differences from the Android writer, each pinned by a test:
   and passes it back. A card resumes without the override only when every page
   is attributable to that record, as `recovery_matches()` checks in the Python
   engine.
-- **The command layer gates itself.** `Tag215` refuses to read the user area
+- **The command layer gates itself.** `Tag21x` refuses to read the user area
   before an exact GET_VERSION, and to write before an inspection that passed.
 - **A reconnect must find the same card.** A retry may re-establish the link,
   and whatever tag is then in the field answers. Each connection is a new
@@ -69,11 +70,11 @@ app refuses to resolve with a card.
 
 So `Presentation.run(_:_:framing: .probe)` first sends GET_VERSION — which
 changes nothing on any Type 2 tag — as a bare command, then with an app CRC, and
-accepts only the exact NTAG215 version (optionally followed by a valid response
+accepts only the exact version of a supported card (optionally followed by a valid response
 CRC). Bare first is deliberate: a tag never answers a frame without a valid
 CRC, so a bare answer proves the platform added it, whereas a CRC-first answer
 can come from a tag that ignores two stray trailing bytes.
-No answer under any framing means "not an NTAG215", and nothing is read or
+No answer under any framing means "not a supported card", and nothing is read or
 written beyond that probe.
 
 Only a bare answer authorizes writing. If only the CRC-carrying frame is
