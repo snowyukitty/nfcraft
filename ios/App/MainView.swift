@@ -42,6 +42,11 @@ struct MainView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { dock }
         .background(Color.cream.ignoresSafeArea())
+        .overlay(alignment: .top) {
+            // Scrolled content passes under the clock, not through it.
+            Color.clear.frame(height: 0)
+                .background(Color(bench.scene.ground.color).ignoresSafeArea(edges: .top))
+        }
         .overlay(alignment: .bottom) { toast }
         .onChange(of: page) { if $0 != nil { covered = true } }
         .sheet(item: $page, onDismiss: {

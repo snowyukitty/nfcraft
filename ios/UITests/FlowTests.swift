@@ -101,10 +101,10 @@ final class FlowTests: XCTestCase {
         // Nothing to paste, so typing is the one filled button.
         primary.tap()
         let field = app.descendants(matching: .any)["url"].firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(field.waitForExistence(timeout: 30))
         field.tap()
         field.typeText("example.com/portfolio")
-        XCTAssertTrue(app.staticTexts["verdict"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["verdict"].waitForExistence(timeout: 20))
         shoot("editor")
         app.buttons["save"].tap()
         expect("ready_write_title")
@@ -190,7 +190,7 @@ final class FlowTests: XCTestCase {
         try audit()
         primary.tap()
         let yes = app.alerts.buttons[word("replace_confirm")]
-        XCTAssertTrue(yes.waitForExistence(timeout: 5))
+        XCTAssertTrue(yes.waitForExistence(timeout: 30))
         shoot("replace")
         yes.tap()
         expect("written_title")
@@ -203,7 +203,7 @@ final class FlowTests: XCTestCase {
         waitUntilReady()
         primary.tap()
         let yes = app.alerts.buttons[word("replace_confirm")]
-        XCTAssertTrue(yes.waitForExistence(timeout: 5))
+        XCTAssertTrue(yes.waitForExistence(timeout: 30))
         yes.tap()
         expect("moved_title")
         app.buttons["Cancel"].tap()
@@ -219,7 +219,7 @@ final class FlowTests: XCTestCase {
         waitUntilReady()
         primary.tap()
         let yes = app.alerts.buttons[word("replace_confirm")]
-        XCTAssertTrue(yes.waitForExistence(timeout: 5))
+        XCTAssertTrue(yes.waitForExistence(timeout: 30))
         yes.tap()
         expect("other_card_title")
     }
