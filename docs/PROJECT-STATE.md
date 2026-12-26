@@ -1,6 +1,21 @@
 # nfcraft — current project state
 
-Updated: 2026-11-01 (Asia/Tokyo). Desktop version: **0.2.2**; Android version: **0.5.1**. Treat this file as the index for the next agent, not as evidence in place of test logs.
+Updated: 2026-12-26 (Asia/Tokyo). Desktop version: **0.2.2**; Android version: **0.7.0**. Treat this file as the index for the next agent, not as evidence in place of test logs.
+
+## Android 0.7.0 release candidate — 2026-12-26
+
+Every link has its own lantern face, and labels can be printed to match; see
+[link faces](LINK-FACES.md) and the
+[session report](../reports/2026-12-26-android-0.7/REPORT.md). This replaces 0.6.0
+as the candidate.
+
+- `locally_verified`: 94 Android tests, simulator suites, desktop checks, lint
+  without errors, printing to a PDF preview on an Android 15 emulator.
+- `NOT_RUN`: physical cards, paper labels, TalkBack by ear.
+- The owner holds the upload key. 0.6.0 / code 9 was signed and installed on the
+  test phone, and is not published. 0.7.0 / code 10 is not signed yet.
+- Next: the owner signs 0.7.0, unlocks the phone for `android/store/TESTING.md`,
+  and creates the Play app record.
 
 ## Android 0.6.0 release candidate — 2026-12-25
 

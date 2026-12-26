@@ -14,6 +14,8 @@
   for the count. The IDs already were; the links are new.
 - A finished card whose rewriting fails leaves the string of finished cards until
   it is proven again. Earlier versions kept counting it.
+- 94 Android tests and the simulator suites pass, and an independent review
+  approved the change. No physical card or paper label has been made with it yet.
 
 ## Android 0.6.0 — 2026-12-25
 
