@@ -461,9 +461,12 @@ private final class StageActor: ObservableObject {
 
     private func blend(_ a: UIColor, _ b: UIColor, _ t: CGFloat) -> UIColor {
         guard t > 0 else { return a }
-        var p = [CGFloat](repeating: 0, count: 4), q = p
-        a.getRed(&p[0], green: &p[1], blue: &p[2], alpha: &p[3])
-        b.getRed(&q[0], green: &q[1], blue: &q[2], alpha: &q[3])
-        return UIColor(red: p[0] + (q[0] - p[0]) * t, green: p[1] + (q[1] - p[1]) * t, blue: p[2] + (q[2] - p[2]) * t, alpha: 1)
+        func parts(_ color: UIColor) -> (CGFloat, CGFloat, CGFloat) {
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            color.getRed(&r, green: &g, blue: &b, alpha: &a)
+            return (r, g, b)
+        }
+        let p = parts(a), q = parts(b)
+        return UIColor(red: p.0 + (q.0 - p.0) * t, green: p.1 + (q.1 - p.1) * t, blue: p.2 + (q.2 - p.2) * t, alpha: 1)
     }
 }
