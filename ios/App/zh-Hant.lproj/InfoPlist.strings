@@ -1,0 +1,2 @@
+/* Built by ios/tools/strings.py. Change strings.xml or ios/copy.json instead. */
+"NFCReaderUsageDescription" = "nfcraft 用 NFC 讀取卡片，並把你選的連結寫上去。";

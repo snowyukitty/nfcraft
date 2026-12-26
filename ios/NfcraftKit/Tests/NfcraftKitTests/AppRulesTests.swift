@@ -213,7 +213,8 @@ final class AppRulesTests: XCTestCase {
             card.leaveAtExchange = exchange
             let outcome = await present(card, .init(destination: link))
             let scene = Scene(outcome)
-            if card.writeCommands == 0 {
+            if outcome.stage == .untouched {
+                XCTAssertEqual(card.writeCommands, 0)
                 XCTAssertTrue([.moved, .unsupported].contains(scene), "\(exchange): \(scene)")
             } else if card.writtenPages.count < pages {
                 XCTAssertEqual(scene, .partial, "\(exchange)")

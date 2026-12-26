@@ -59,4 +59,26 @@ jobs:
         with:
           python-version: '3.13'
       - run: bash ios/tools/check.sh
+
+  # The iPhone app: compiled for a real iPhone without signing, then walked
+  # through in a Simulator, which has no NFC. The pictures use a pretend card.
+  ios-app:
+    runs-on: macos-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 ios/tools/strings.py --check
+      - run: bash ios/tools/app.sh device
+      - run: bash ios/tools/app.sh walk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-pictures
+          path: |
+            ios/build/*.log
+            ios/build/walk-*/*.log
+            ios/build/walk-*/pictures
+          retention-days: 7
 # No NFC device access, cloud credentials, remote deploy or release publication.

@@ -1,0 +1,340 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+		4E4600000000000000000002 /* BricolageGrotesque.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 4E4600000000000000000001 /* BricolageGrotesque.ttf */; };
+		4E4600000000000000000001 /* BricolageGrotesque.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "BricolageGrotesque.ttf"; path = "../android/app/src/main/assets/fonts/BricolageGrotesque.ttf"; sourceTree = SOURCE_ROOT; };
+		4E4600000000000000000004 /* SpaceMono-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 4E4600000000000000000003 /* SpaceMono-Regular.ttf */; };
+		4E4600000000000000000003 /* SpaceMono-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "SpaceMono-Regular.ttf"; path = "../android/app/src/main/assets/fonts/SpaceMono-Regular.ttf"; sourceTree = SOURCE_ROOT; };
+		4E4600000000000000000006 /* SpaceMono-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 4E4600000000000000000005 /* SpaceMono-Bold.ttf */; };
+		4E4600000000000000000005 /* SpaceMono-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "SpaceMono-Bold.ttf"; path = "../android/app/src/main/assets/fonts/SpaceMono-Bold.ttf"; sourceTree = SOURCE_ROOT; };
+		4E4600000000000000000008 /* OFL-BricolageGrotesque.txt in Resources */ = {isa = PBXBuildFile; fileRef = 4E4600000000000000000007 /* OFL-BricolageGrotesque.txt */; };
+		4E4600000000000000000007 /* OFL-BricolageGrotesque.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "OFL-BricolageGrotesque.txt"; path = "../android/app/src/main/assets/fonts/OFL-BricolageGrotesque.txt"; sourceTree = SOURCE_ROOT; };
+		4E460000000000000000000A /* OFL-SpaceMono.txt in Resources */ = {isa = PBXBuildFile; fileRef = 4E4600000000000000000009 /* OFL-SpaceMono.txt */; };
+		4E4600000000000000000009 /* OFL-SpaceMono.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "OFL-SpaceMono.txt"; path = "../android/app/src/main/assets/fonts/OFL-SpaceMono.txt"; sourceTree = SOURCE_ROOT; };
+		4E460000000000000000000C /* NfcraftKit in Frameworks */ = {isa = PBXBuildFile; productRef = 4E460000000000000000000B /* NfcraftKit */; };
+		4E460000000000000000000B /* NfcraftKit */ = {isa = XCSwiftPackageProductDependency; productName = NfcraftKit; };
+		4E460000000000000000000D /* KitPackage */ = {isa = XCLocalSwiftPackageReference; relativePath = NfcraftKit; };
+		4E460000000000000000000E /* nfcraft.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = nfcraft.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		4E460000000000000000000F /* nfcraftUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = nfcraftUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		4E4600000000000000000010 /* App */ = {isa = PBXFileSystemSynchronizedRootGroup; path = App; sourceTree = "<group>"; };
+		4E4600000000000000000011 /* UITests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = UITests; sourceTree = "<group>"; };
+		4E4600000000000000000012 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		4E4600000000000000000013 /* nfcraft.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = nfcraft.entitlements; sourceTree = "<group>"; };
+		4E4600000000000000000014 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				4E4600000000000000000012 /* Info.plist */,
+				4E4600000000000000000013 /* nfcraft.entitlements */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+		4E4600000000000000000015 /* Fonts */ = {
+			isa = PBXGroup;
+			children = (
+				4E4600000000000000000001 /* BricolageGrotesque.ttf */,
+				4E4600000000000000000003 /* SpaceMono-Regular.ttf */,
+				4E4600000000000000000005 /* SpaceMono-Bold.ttf */,
+				4E4600000000000000000007 /* OFL-BricolageGrotesque.txt */,
+				4E4600000000000000000009 /* OFL-SpaceMono.txt */,
+			);
+			name = Fonts;
+			sourceTree = "<group>";
+		};
+		4E4600000000000000000016 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				4E460000000000000000000E /* nfcraft.app */,
+				4E460000000000000000000F /* nfcraftUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		4E4600000000000000000017 /* Main */ = {
+			isa = PBXGroup;
+			children = (
+				4E4600000000000000000010 /* App */,
+				4E4600000000000000000011 /* UITests */,
+				4E4600000000000000000014 /* Config */,
+				4E4600000000000000000015 /* Fonts */,
+				4E4600000000000000000016 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		4E4600000000000000000018 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4E4600000000000000000019 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4E460000000000000000000C /* NfcraftKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4E460000000000000000001A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4E4600000000000000000002 /* BricolageGrotesque.ttf in Resources */,
+				4E4600000000000000000004 /* SpaceMono-Regular.ttf in Resources */,
+				4E4600000000000000000006 /* SpaceMono-Bold.ttf in Resources */,
+				4E4600000000000000000008 /* OFL-BricolageGrotesque.txt in Resources */,
+				4E460000000000000000000A /* OFL-SpaceMono.txt in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4E460000000000000000001B /* UISources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4E460000000000000000001C /* UIFrameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4E460000000000000000001D /* UIResources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4E4600000000000000000020 /* Proxy */ = {isa = PBXContainerItemProxy; containerPortal = 4E460000000000000000001E /* Project */; proxyType = 1; remoteGlobalIDString = 4E460000000000000000001F; remoteInfo = nfcraft; };
+		4E4600000000000000000021 /* Dependency */ = {isa = PBXTargetDependency; target = 4E460000000000000000001F /* nfcraft */; targetProxy = 4E4600000000000000000020 /* Proxy */; };
+		4E460000000000000000001F /* nfcraft */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4E4600000000000000000022 /* AppConfigs */;
+			buildPhases = (
+				4E4600000000000000000018 /* Sources */,
+				4E4600000000000000000019 /* Frameworks */,
+				4E460000000000000000001A /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				4E4600000000000000000010 /* App */,
+			);
+			name = nfcraft;
+			packageProductDependencies = (
+				4E460000000000000000000B /* NfcraftKit */,
+			);
+			productName = nfcraft;
+			productReference = 4E460000000000000000000E /* nfcraft.app */;
+			productType = "com.apple.product-type.application";
+		};
+		4E4600000000000000000024 /* nfcraftUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4E4600000000000000000023 /* UIConfigs */;
+			buildPhases = (
+				4E460000000000000000001B /* UISources */,
+				4E460000000000000000001C /* UIFrameworks */,
+				4E460000000000000000001D /* UIResources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				4E4600000000000000000021 /* Dependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				4E4600000000000000000011 /* UITests */,
+			);
+			name = nfcraftUITests;
+			packageProductDependencies = (
+			);
+			productName = nfcraftUITests;
+			productReference = 4E460000000000000000000F /* nfcraftUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		4E460000000000000000001E /* Project */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2600;
+				LastUpgradeCheck = 2600;
+				TargetAttributes = {
+					4E4600000000000000000024 = {
+						TestTargetID = 4E460000000000000000001F;
+					};
+				};
+			};
+			buildConfigurationList = 4E4600000000000000000025 /* ProjectConfigs */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+				ja,
+				"zh-Hant",
+			);
+			mainGroup = 4E4600000000000000000017;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				4E460000000000000000000D /* KitPackage */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 4E4600000000000000000016 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				4E460000000000000000001F /* nfcraft */,
+				4E4600000000000000000024 /* nfcraftUITests */,
+			);
+		};
+		4E4600000000000000000026 /* ProjectDebug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = NO;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		4E4600000000000000000027 /* ProjectRelease */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = NO;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		4E4600000000000000000025 /* ProjectConfigs */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4E4600000000000000000026 /* ProjectDebug */,
+				4E4600000000000000000027 /* ProjectRelease */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		4E4600000000000000000028 /* AppDebug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Config/nfcraft.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Config/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.nfcraft;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+			};
+			name = Debug;
+		};
+		4E4600000000000000000029 /* AppRelease */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Config/nfcraft.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Config/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.nfcraft;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+			};
+			name = Release;
+		};
+		4E4600000000000000000022 /* AppConfigs */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4E4600000000000000000028 /* AppDebug */,
+				4E4600000000000000000029 /* AppRelease */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		4E460000000000000000002A /* UIDebug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.nfcraft.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = nfcraft;
+			};
+			name = Debug;
+		};
+		4E460000000000000000002B /* UIRelease */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.nfcraft.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = nfcraft;
+			};
+			name = Release;
+		};
+		4E4600000000000000000023 /* UIConfigs */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4E460000000000000000002A /* UIDebug */,
+				4E460000000000000000002B /* UIRelease */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+	};
+	rootObject = 4E460000000000000000001E /* Project */;
+}

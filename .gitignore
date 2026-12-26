@@ -47,3 +47,4 @@ nfcraft/web/icons/build/shortcut-icon-*.ico
 ios/NfcraftKit/.build/
 ios/NfcraftKit/.swiftpm/
 xcuserdata/
+project.xcworkspace/

@@ -1,0 +1,77 @@
+{
+  "_about": "Words that exist only on iPhone, or differ there. Everything else comes from the Android strings.xml. Run ios/tools/strings.py after changing either.",
+  "ready_write_detail": {
+    "en": "Tap Write a card, then hold it to the top of your iPhone.",
+    "ja": "「カードに書き込む」を押して、iPhoneの上端に当ててください。",
+    "zh-Hant": "點「寫入卡片」，再把卡片貼近 iPhone 頂端。"
+  },
+  "ready_read_detail": {
+    "en": "See where a card leads. Nothing will be written.",
+    "ja": "カードのリンク先が見られます。書き込みはしません。",
+    "zh-Hant": "看看卡片會打開什麼，不會寫入任何東西。"
+  },
+  "seek_write_title": { "en": "Bring the card close", "ja": "カードを近づけて", "zh-Hant": "把卡片靠過來" },
+  "seek_write_detail": {
+    "en": "Hold it to the top of your iPhone, against the back.",
+    "ja": "iPhoneの上端、背面側に当ててください。",
+    "zh-Hant": "貼在 iPhone 背面的最頂端。"
+  },
+  "seek_read_title": { "en": "Bring the card close", "ja": "カードを近づけて", "zh-Hant": "把卡片靠過來" },
+  "seek_read_detail": {
+    "en": "Hold it to the top of your iPhone. Nothing will be written.",
+    "ja": "iPhoneの上端に当ててください。書き込みはしません。",
+    "zh-Hant": "貼在 iPhone 頂端，不會寫入任何東西。"
+  },
+  "write_card": { "en": "Write a card", "ja": "カードに書き込む", "zh-Hant": "寫入卡片" },
+  "read_card": { "en": "Read a card", "ja": "カードを読み取る", "zh-Hant": "讀取卡片" },
+  "write_another": { "en": "Write another card", "ja": "次のカードに書き込む", "zh-Hant": "再寫一張" },
+  "read_another": { "en": "Read another card", "ja": "別のカードを読み取る", "zh-Hant": "讀取另一張" },
+  "try_another": { "en": "Try another card", "ja": "別のカードを試す", "zh-Hant": "換一張卡片" },
+  "hold_again": { "en": "Hold it again", "ja": "もう一度当てる", "zh-Hant": "再貼一次" },
+  "several_cards": {
+    "en": "More than one card is here. Hold just one.",
+    "ja": "カードが2枚以上あります。1枚だけ当ててください。",
+    "zh-Hant": "這裡不只一張卡片，請一次只貼一張。"
+  },
+  "nfc_busy": {
+    "en": "NFC is busy. Try again in a moment.",
+    "ja": "NFCが使用中です。少し待ってからもう一度お試しください。",
+    "zh-Hant": "NFC 正在忙，請稍後再試。"
+  },
+  "nfc_failed": {
+    "en": "NFC couldn't start. Restart your iPhone if this keeps happening.",
+    "ja": "NFCを開始できませんでした。続くときはiPhoneを再起動してください。",
+    "zh-Hant": "無法啟動 NFC。如果一直這樣，請重新啟動 iPhone。"
+  },
+  "no_nfc_title": { "en": "No NFC here", "ja": "NFCが使えません", "zh-Hant": "這裡不能用 NFC" },
+  "no_nfc_detail": {
+    "en": "You can prepare links on this device. Cards need an iPhone with NFC.",
+    "ja": "リンクの準備はできますが、カードにはNFC対応のiPhoneが必要です。",
+    "zh-Hant": "你可以先準備連結，但寫卡需要有 NFC 的 iPhone。"
+  },
+  "cancel": { "en": "Cancel", "ja": "キャンセル", "zh-Hant": "取消" },
+  "cards_done_one": { "en": "%1$d card done", "ja": "%1$d枚できました", "zh-Hant": "已完成 %1$d 張" },
+  "cards_done_other": { "en": "%1$d cards done", "ja": "%1$d枚できました", "zh-Hant": "已完成 %1$d 張" },
+  "guide_1_body": { "en": "Paste it or type it.", "ja": "貼り付けるか、入力します。", "zh-Hant": "貼上，或自己輸入。" },
+  "guide_2_title": { "en": "Hold the card to the top", "ja": "カードを上端に当てる", "zh-Hant": "把卡片貼在頂端" },
+  "guide_2_body": {
+    "en": "Tap Write a card. Then hold it to the top of your iPhone, against the back, and keep still.",
+    "ja": "「カードに書き込む」を押し、iPhoneの上端、背面側に当てて、動かさずに待ちます。",
+    "zh-Hant": "點「寫入卡片」，再把卡片貼在 iPhone 背面的最頂端，拿穩。"
+  },
+  "transfer_body": {
+    "en": "Move your recent links to or from another phone, iPhone or Android, as plain text. Your current link and your cards stay as they are.",
+    "ja": "最近のリンクをテキストで別のスマホ（iPhoneでもAndroidでも）と移し合えます。今のリンクとカードは変わりません。",
+    "zh-Hant": "用純文字把最近的連結搬到另一支手機，或搬進來，iPhone 和 Android 都可以。目前的連結和卡片不會改變。"
+  },
+  "privacy_body": {
+    "en": "Your link, up to 10 recent links and the Write or Read choice are stored only on this iPhone, outside iCloud and computer backups. Clear recent links from Recent → Clear. Deleting the app removes everything.\n\nnfcraft never connects to the Internet and has no account, advertising or analytics. Card IDs and contents appear on screen while you use it. For the count of finished cards, their IDs and links are kept in memory until the app closes. If a write is interrupted, that card's ID and contents are kept in memory too. This list of cards is never saved.\n\nThe clipboard is read only when you press Paste. Move links lets you share or import links yourself.\n\nPrint labels sends labels for the links you choose to the printer you pick. A label shows the address without its query.\n\nAnyone who scans a card can read its link. The website it opens has its own privacy practices. Deleting the app does not erase a card.",
+    "ja": "リンク、最近のリンク（10件まで）、「書き込み」「読み取り」の選択は、このiPhoneの中だけに保存されます。iCloudやパソコンのバックアップには含まれません。最近のリンクは「最近 → 消去」で消せます。アプリを削除するとすべて消えます。\n\nnfcraftはインターネットに接続せず、アカウント、広告、分析ツールもありません。使用中はカードIDと内容が画面に表示されます。できあがった枚数を数えるため、そのカードのIDとリンクを、アプリを閉じるまでメモリに保持します。書き込みが途中で止まったカードのIDと内容も同じです。このカードの一覧は保存しません。\n\nクリップボードを読むのは「ペースト」を押したときだけです。「リンクの移動」では自分でリンクを共有したり取り込んだりできます。\n\n「ラベルを印刷」では、選んだリンクのラベルを、選んだプリンターに送ります。ラベルのアドレスにクエリは載りません。\n\nカードを読み取った人は誰でもリンクを見られます。開いた先のWebサイトには独自のプライバシー方針があります。アプリを削除してもカードの内容は消えません。",
+    "zh-Hant": "你的連結、最多 10 個最近的連結，以及「寫入」或「讀取」的選擇，都只存在這支 iPhone 上，不會進入 iCloud 或電腦備份。可從「最近使用 → 清除」移除最近的連結；刪除 App 會移除全部資料。\n\nnfcraft 從不連上網路，也沒有帳號、廣告或分析工具。使用時，卡片 ID 和內容會顯示在畫面上。為了計算完成的張數，已完成卡片的 ID 和連結會暫存在記憶體，直到關閉 App。如果寫入中斷，那張卡片的 ID 和內容也會暫存在記憶體。這份卡片清單不會存檔。\n\n只有在你按下「貼上」時，才會讀取剪貼簿。「搬移連結」讓你自己分享或匯入連結。\n\n「列印標籤」會把你選的連結做成標籤，送到你選擇的印表機。標籤上的網址不含查詢參數。\n\n任何人掃描卡片都能讀到連結。連結打開的網站有自己的隱私做法。刪除 App 不會抹除卡片。"
+  },
+  "NFCReaderUsageDescription": {
+    "en": "nfcraft uses NFC to read a card and to write the link you chose onto it.",
+    "ja": "カードを読み取り、選んだリンクを書き込むためにNFCを使います。",
+    "zh-Hant": "nfcraft 用 NFC 讀取卡片，並把你選的連結寫上去。"
+  }
+}

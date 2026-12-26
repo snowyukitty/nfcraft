@@ -1,0 +1,2 @@
+/* Built by ios/tools/strings.py. Change strings.xml or ios/copy.json instead. */
+"NFCReaderUsageDescription" = "カードを読み取り、選んだリンクを書き込むためにNFCを使います。";
