@@ -233,6 +233,7 @@ struct MainView: View {
         func card(_ key: String) -> Step {
             Step(words: words(key), symbol: "wave.3.right", work: bench.begin)
         }
+        let again = Step(words: words("hold_again"), symbol: "wave.3.right", work: bench.again)
         switch bench.scene {
         case .noLink: return clipboard.hasText ? nil : Step(words: words("type_link"), work: { edit() })
         case .noNFC: return nil
@@ -242,7 +243,8 @@ struct MainView: View {
             if bench.newLink { return Step(words: words("switch_to_write"), work: { bench.choose(readOnly: false) }) }
             return card("read_card")
         case .written, .finished, .already, .setAside, .asideChanged: return card("write_another")
-        case .moved, .movedReading, .partial, .stillPartial, .unconfirmed: return card("hold_again")
+        case .moved, .movedReading, .partial, .stillPartial, .unconfirmed: return again
+        case .otherCard where bench.finishing: return again
         case .readLink: return Step(words: words("use_this_link"), work: useHeldLink)
         case .readBlank: return Step(words: words("switch_to_write"), work: { bench.choose(readOnly: false) })
         case .readUnknown: return card("read_another")
@@ -260,6 +262,8 @@ struct MainView: View {
         case .unfamiliar, .hiddenData: return Step(words: words("leave_card"), work: bench.rest)
         case .tooLong: return Step(words: words("try_another"), work: bench.begin)
         case .unsupported: return Step(words: words("which_cards"), work: { page = .guide })
+        case .partial, .stillPartial, .unconfirmed: return Step(words: words("try_another"), work: bench.begin)
+        case .otherCard where bench.finishing: return Step(words: words("try_another"), work: bench.begin)
         default: return nil
         }
     }
@@ -339,7 +343,7 @@ private struct LinkTag: View {
                     if shown.isEmpty {
                         Text(words("link_empty")).voice(.body, 16).foregroundColor(.ink)
                     } else {
-                        address(shown).foregroundColor(.ink).lineLimit(4)
+                        address(shown).foregroundColor(.ink)
                     }
                 }
                 .multilineTextAlignment(.leading)

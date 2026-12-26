@@ -164,7 +164,7 @@ struct RecentPage: View {
         }
         .alert(words("clear_history_title"), isPresented: $clearing) {
             Button(words("cancel"), role: .cancel) {}
-            Button(words("clear_history"), role: .destructive) { bench.clearRecent() }
+            Button(words("clear_history"), role: .destructive) { if !bench.clearRecent() { dismiss() } }
         } message: {
             Text(words("clear_history_message"))
         }

@@ -17,7 +17,6 @@ final class Workbench: ObservableObject {
         case leaveUnfinished(String, toRead: Bool)
     }
 
-    private static let permitSeconds: TimeInterval = 60
     /// A card that keeps failing is not tried for a whole minute.
     private static let triesPerReading = 6
 
@@ -42,7 +41,10 @@ final class Workbench: ObservableObject {
     /// What this run knows about each card it left incomplete or that failed
     /// its proof. A card's identity and contents stay in memory only.
     private var records: [[UInt8]: RecoveryRecord] = [:]
-    private var permit: (grant: Presentation.Permit, until: Date)?
+    /// What the reader is on for. It outlives one contact, so holding a card
+    /// again goes on with the same job and never starts one on another card.
+    private var purpose = Presentation.Purpose.anyCard
+    private let permission = Permission()
     private var framing: Presentation.FramingChoice = .probe
     @Published private var running = false
     private var tries = 0
@@ -86,9 +88,19 @@ final class Workbench: ObservableObject {
             }
         case .readyRead where newLink:
             return words("new_link_detail")
+        case .waitSame where finishing:
+            return words("wait_finish_detail")
+        case .otherCard where finishing:
+            return words("other_unfinished_detail")
         default: break
         }
         return words(key(scene) + "_detail")
+    }
+
+    /// A card this app started is still waiting to be finished.
+    var finishing: Bool {
+        if case .finish = purpose { return true }
+        return false
     }
 
     private func key(_ scene: Scene) -> String {
@@ -138,7 +150,8 @@ final class Workbench: ObservableObject {
     func rest() {
         guard !busy else { return }
         outcome = nil
-        permit = nil
+        purpose = .anyCard
+        permission.end()
         scene = idle()
     }
 
@@ -153,8 +166,12 @@ final class Workbench: ObservableObject {
 
     // MARK: Changing what the next card gets
 
-    private func save() {
-        store.save(Saved(link: link, readOnly: readOnly, recent: recent.entries))
+    /// False, and said on screen, when this iPhone would not keep it.
+    @discardableResult
+    private func save() -> Bool {
+        let kept = store.save(Saved(link: link, readOnly: readOnly, recent: recent.entries))
+        if !kept { toast = words("save_failed") }
+        return kept
     }
 
     func choose(readOnly read: Bool) {
@@ -194,33 +211,53 @@ final class Workbench: ObservableObject {
         rest()
     }
 
-    func clearRecent() {
+    /// What could not be removed from storage stays on screen too.
+    func clearRecent() -> Bool {
+        let before = recent
         recent.clear()
-        save()
+        if save() { return true }
+        recent = before
+        return false
     }
 
     func importLinks(_ merged: [String]) {
         guard !busy else { return }
+        let before = (recent, readOnly)
         recent = RecentURLs(saved: merged)
         readOnly = true
+        guard save() else {
+            (recent, readOnly) = before
+            return
+        }
         newLink = false
-        save()
         rest()
         toast = words("import_complete")
     }
 
     // MARK: Cards
 
-    /// The person asked for a card. Until the sheet has closed again, nothing
-    /// above can change what that card gets.
+    /// The person asked for a card, whichever they hold next.
     func begin() {
+        guard !busy else { return }
+        purpose = .anyCard
+        permission.end()
+        look()
+    }
+
+    /// The person was asked to hold the same card again.
+    func again() {
+        look()
+    }
+
+    /// Until the sheet has closed again, nothing above can change what a card gets.
+    private func look() {
         guard !busy, reader.isAvailable, readOnly || hasLink else { return }
         reading = true
         tries = 0
         toast = nil
         progress = (0, 0)
         outcome = nil
-        show(permit != nil ? .waitSame : readOnly ? .seekRead : .seekWrite)
+        show(readOnly ? .seekRead : purpose == .anyCard ? .seekWrite : .waitSame)
         reader.start(title + "\n" + message)
     }
 
@@ -232,14 +269,14 @@ final class Workbench: ObservableObject {
     /// Allows one write, to this card, holding exactly what was seen.
     func replace(_ offer: Presentation.Permit) {
         guard !busy else { return }
-        permit = (offer, Date().addingTimeInterval(Workbench.permitSeconds))
-        begin()
+        purpose = .replace(offer)
+        permission.start()
+        look()
     }
 
     /// Leaving the app ends any permission to replace unfamiliar content.
     func left() {
-        guard !running else { return }
-        permit = nil
+        permission.end()
     }
 
     private func present(_ uid: [UInt8], _ link: Type2Link) {
@@ -250,10 +287,10 @@ final class Workbench: ObservableObject {
         reader.say(title + "\n" + message)
         let request = Presentation.Request(
             destination: self.link, inspectOnly: readOnly, uid: uid,
-            permit: permit.flatMap { $0.until > Date() ? $0.grant : nil }, recovery: records[uid])
+            purpose: purpose, recovery: records[uid])
         let station = Station(link, framing: framing)
         Task {
-            let outcome = await station.present(request, watch: watch())
+            let outcome = await station.present(request, watch: watch(), allowed: permission.stands)
             finish(uid, outcome)
         }
     }
@@ -285,7 +322,7 @@ final class Workbench: ObservableObject {
         records[uid] = result.recovery
         if let known = result.framing, !known.appendsCRC { framing = .fixed(known) }
         // Permission is for one attempt, unless the card left before it was used.
-        if result.verdict != .cardMoved { permit = nil }
+        if result.verdict != .cardMoved { permission.end() }
         let good = result.verdict.isVerifiedWrite || result.verdict == .alreadyDone
         let confirmed = result.verdict == .alreadyDone && result.request.recovery != nil && result.recovery == nil
         // Pages were sent and not proven, so the earlier proof no longer describes this card.
@@ -297,6 +334,13 @@ final class Workbench: ObservableObject {
         newLink = false
         outcome = result
         let next = Scene(result)
+        switch next {
+        case .partial, .stillPartial, .unconfirmed: purpose = .finish(uid)
+        case .moved, .movedReading: break
+        // Another card came by. The one that was started is still waiting.
+        case .otherCard where finishing: break
+        default: purpose = .anyCard
+        }
         show(next)
         signal(next)
         let words = title + "\n" + message
@@ -326,6 +370,17 @@ final class Workbench: ObservableObject {
     }
 }
 
+/// How long a yes to replacing one card is good for. It is asked from the
+/// writer's own task, right before the first page is sent.
+private final class Permission: @unchecked Sendable {
+    private let lock = NSLock()
+    private var until: ContinuousClock.Instant?
+
+    func start() { lock.withLock { until = .now + .seconds(60) } }
+    func end() { lock.withLock { until = nil } }
+    func stands() -> Bool { lock.withLock { until.map { .now < $0 } ?? false } }
+}
+
 extension Workbench: CardReaderDelegate {
     func readerFound(uid: [UInt8], link: Type2Link) {
         guard reading, !running else { return }
@@ -334,7 +389,8 @@ extension Workbench: CardReaderDelegate {
 
     func readerFoundForeignCard() {
         guard reading, !running else { return }
-        permit = nil
+        permission.end()
+        purpose = .anyCard
         outcome = nil
         show(.unsupported)
         signal(.unsupported)
@@ -345,7 +401,12 @@ extension Workbench: CardReaderDelegate {
         reading = false
         // A card still being closed reports its own ending, from what was sent to it.
         guard !running else { return }
-        if scene.isSeeking { rest() }
+        if scene == .waitSame && finishing {
+            // Closing the sheet does not finish a card.
+            show(.stillPartial)
+        } else if scene.isSeeking {
+            rest()
+        }
         switch reason {
         case .closed: break
         case .busy: toast = words("nfc_busy")

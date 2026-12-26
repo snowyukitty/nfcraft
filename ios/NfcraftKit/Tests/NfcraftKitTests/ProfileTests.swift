@@ -9,7 +9,7 @@ final class ProfileTests: XCTestCase {
     private func present(_ card: SimulatedCard, _ url: String, replacing: Bool = false,
                          recovery: Presentation.RecoveryRecord? = nil,
                          framing: Presentation.FramingChoice = .probe) async -> Presentation.Outcome {
-        await Presentation.run(card, .init(destination: url, permit: replacing ? card.permit : nil, recovery: recovery),
+        await Presentation.run(card, .init(destination: url, purpose: replacing ? .replace(card.permit) : .anyCard, recovery: recovery),
                                framing: framing, pause: noPause)
     }
 

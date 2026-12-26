@@ -2,8 +2,8 @@ import Foundation
 import NfcraftKit
 
 /// The little this app keeps: the link, the choice of Write or Read, and up to
-/// ten recent links. Cards are never saved. The folder is left out of iCloud
-/// and computer backups, as the privacy page promises.
+/// ten recent links. Cards are never saved. The folder is marked to stay out of
+/// iCloud and computer backups; without that mark nothing is written.
 struct Saved: Codable, Equatable {
     var link = ""
     var readOnly = false
@@ -26,12 +26,18 @@ final class Store {
         return saved
     }
 
-    func save(_ saved: Saved) {
+    /// False when it was not kept; what was there before then still is.
+    func save(_ saved: Saved) -> Bool {
         var folder = file.deletingLastPathComponent()
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = true
-        try? folder.setResourceValues(values)
-        try? JSONEncoder().encode(saved).write(to: file, options: [.atomic, .completeFileProtection])
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try folder.setResourceValues(values)
+            try JSONEncoder().encode(saved).write(to: file, options: [.atomic, .completeFileProtection])
+            return true
+        } catch {
+            return false
+        }
     }
 }

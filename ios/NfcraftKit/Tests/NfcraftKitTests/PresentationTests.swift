@@ -65,7 +65,7 @@ final class PresentationTests: XCTestCase {
         XCTAssertEqual(outcome.verdict, .unfamiliarContent)
         XCTAssertEqual(card.writeCommands, 0)
 
-        outcome = await present(card, .init(destination: url, permit: outcome.offer))
+        outcome = await present(card, .init(destination: url, purpose: .replace(outcome.offer!)))
         XCTAssertEqual(outcome.verdict, .written)
         XCTAssertEqual(Ndef.decodeArea(card.area), url)
     }

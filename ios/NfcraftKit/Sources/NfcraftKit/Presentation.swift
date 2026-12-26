@@ -11,7 +11,7 @@ public enum Presentation {
     /// Permission to replace the exact unfamiliar content of one exact card.
     /// Another card, or the same card holding something else, does not match.
     public struct Permit: Equatable {
-        let uid: [UInt8]
+        public let uid: [UInt8]
         let seen: [UInt8]
 
         init(uid: [UInt8], seen: [UInt8]) {
@@ -24,25 +24,47 @@ public enum Presentation {
         }
     }
 
+    /// Which card a write is for. Anything but `anyCard` names one card, and
+    /// no other card is written, however ready it looks.
+    public enum Purpose: Equatable {
+        case anyCard
+        /// Go on with the card an earlier attempt left unfinished.
+        case finish([UInt8])
+        /// Granted by the operator for the card offered in an earlier `Outcome`.
+        case replace(Permit)
+
+        var card: [UInt8]? {
+            switch self {
+            case .anyCard: return nil
+            case .finish(let uid): return uid
+            case .replace(let permit): return permit.uid
+            }
+        }
+    }
+
     public struct Request: Equatable {
         public let destination: String
         public let inspectOnly: Bool
         /// The card that started this presentation, as the platform reported it.
         /// Another card answering is not this presentation.
         public let uid: [UInt8]?
-        /// Granted by the operator for the card offered in an earlier `Outcome`.
-        public let permit: Permit?
+        public let purpose: Purpose
         /// The record from an earlier interrupted write, if the app kept one.
         /// Only a matching record lets a staged card resume without the override.
         public let recovery: RecoveryRecord?
 
         public init(destination: String, inspectOnly: Bool = false, uid: [UInt8]? = nil,
-                    permit: Permit? = nil, recovery: RecoveryRecord? = nil) {
+                    purpose: Purpose = .anyCard, recovery: RecoveryRecord? = nil) {
             self.destination = destination
             self.inspectOnly = inspectOnly
             self.uid = uid
-            self.permit = permit
+            self.purpose = purpose
             self.recovery = recovery
+        }
+
+        var permit: Permit? {
+            if case .replace(let permit) = purpose { return permit }
+            return nil
         }
     }
 
@@ -142,8 +164,9 @@ public enum Presentation {
                     _ request: Request,
                     framing choice: FramingChoice = .fixed(.platformHandlesCRC),
                     pause: @escaping (Int) async -> Void = Tag21x.sleep,
-                    watch: Watch = Watch()) async -> Outcome {
-        let run = Run(request, watch)
+                    watch: Watch = Watch(),
+                    allowed: @escaping () -> Bool = { true }) async -> Outcome {
+        let run = Run(request, watch, allowed)
         var card: Tag21x?
         do {
             let framing: Framing
@@ -209,6 +232,8 @@ public enum Presentation {
     private final class Run {
         let request: Request
         let watch: Watch
+        /// Whether the permission to replace still stands, asked right before the first page.
+        let allowed: () -> Bool
         var inspection: Tag21x.Inspection?
         var content: Content?
         var needed = 0
@@ -228,9 +253,10 @@ public enum Presentation {
             request.recovery != nil && request.recovery?.uid == cardUID
         }
 
-        init(_ request: Request, _ watch: Watch) {
+        init(_ request: Request, _ watch: Watch, _ allowed: @escaping () -> Bool) {
             self.request = request
             self.watch = watch
+            self.allowed = allowed
         }
 
         func handle(_ card: Tag21x) async throws -> Outcome {
@@ -245,6 +271,13 @@ public enum Presentation {
             facts = ["card   " + profile.name, "uid    " + before.uidHex]
             if let problem = before.unsafe {
                 return finish(.refused, "Refused", problem, card)
+            }
+
+            // A write meant for one card. A different one, even a blank one, is
+            // not what the operator was asked to hold.
+            if !request.inspectOnly, let only = request.purpose.card, only != before.uid {
+                return finish(.otherCard, "Another card",
+                              "This is not the card this write is for. Nothing was written.", card)
             }
 
             if recordIsForThisCard, let record = request.recovery, record.distrusted, !request.inspectOnly {
@@ -280,12 +313,6 @@ public enum Presentation {
             } catch let Ndef.EncodeError.tooLarge(problem) {
                 needed = Ndef.areaLength(target, current: original)
                 return finish(.tooLong, "Link too long", problem, card)
-            }
-            // The operator approved replacing one card. A different one, even a
-            // blank one, is not what they were asked to hold.
-            if let permit = request.permit, permit.uid != before.uid {
-                return finish(.otherCard, "Another card",
-                              "This is not the card you agreed to replace. Nothing was written.", card)
             }
             remember = target
 
@@ -323,7 +350,16 @@ public enum Presentation {
                               "This card already carries the destination. The readback matched.", card)
             }
 
-            if !resumable && request.permit?.covers(before.uid, original) != true {
+            // Finishing continues what was started. If neither that work nor
+            // what was there before it is on the card, someone else wrote it.
+            if case .finish = request.purpose, !resumable, recordIsForThisCard, original != request.recovery?.original {
+                return finish(.otherCard, "Content changed",
+                              "The card's content changed since the interrupted write. Nothing was written.", card)
+            }
+
+            // Nothing below waits before the first page, so a permission that
+            // stands here stands when it is used. One that ran out is offered again.
+            if !resumable && !(request.permit?.covers(before.uid, original) == true && allowed()) {
                 if held == nil && !blank {
                     return finish(.unfamiliarContent, "Unfamiliar content",
                                   "This card holds data this app does not recognise. Nothing was written.", card)
@@ -468,14 +504,16 @@ public final class Station {
 
     public func present(_ request: Presentation.Request,
                         pause: @escaping (Int) async -> Void = Tag21x.sleep,
-                        watch: Presentation.Watch = .init()) async -> Presentation.Outcome {
+                        watch: Presentation.Watch = .init(),
+                        allowed: @escaping () -> Bool = { true }) async -> Presentation.Outcome {
         guard await gate.acquire() else {
             return Presentation.Outcome(verdict: .busy, request: request, headline: "Busy",
                                         detail: "Another card operation is still running. Nothing was sent.",
                                         receipt: [], stage: .untouched, rememberDestination: nil,
                                         framing: nil, recovery: request.recovery)
         }
-        let outcome = await Presentation.run(link, request, framing: choice, pause: pause, watch: watch)
+        let outcome = await Presentation.run(link, request, framing: choice, pause: pause, watch: watch,
+                                             allowed: allowed)
         // Only the unambiguous probe result is kept for later taps.
         if case .probe = choice, let found = outcome.framing, !found.appendsCRC {
             choice = .fixed(found)

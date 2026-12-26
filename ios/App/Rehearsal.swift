@@ -17,7 +17,11 @@ enum Rehearsal {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let store = Store(folder: folder)
         let links = (environment["NFCRAFT_LINKS"] ?? "").split(separator: " ").map(String.init)
-        store.save(Saved(link: links.first ?? "", readOnly: environment["NFCRAFT_READ"] != nil, recent: links))
+        _ = store.save(Saved(link: links.first ?? "", readOnly: environment["NFCRAFT_READ"] != nil, recent: links))
+        if environment["NFCRAFT_STORE"] == "stuck" {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o500],
+                                                   ofItemAtPath: folder.appendingPathComponent("nfcraft").path)
+        }
         reader.isAvailable = environment["NFCRAFT_CARD"] != "none"
         reader.cards = (environment["NFCRAFT_CARD"] ?? "blank").split(separator: " ").map { PretendCard(String($0)) }
         reader.pace = environment["NFCRAFT_PACE"].flatMap(Double.init) ?? 1
@@ -34,8 +38,11 @@ final class RehearsalReader: ObservableObject, CardReader {
     var cards: [PretendCard] = []
     @Published private(set) var message: String?
     @Published private(set) var good: Bool?
+    /// Each sheet has its own number, so nothing late from one reaches the next.
+    private var sheet = 0
 
     func start(_ message: String) {
+        sheet += 1
         good = nil
         self.message = message
         look()
@@ -51,22 +58,26 @@ final class RehearsalReader: ObservableObject, CardReader {
     func close(_ message: String, good: Bool) {
         self.message = message
         self.good = good
+        let sheet = sheet
         Task {
             try? await Task.sleep(nanoseconds: UInt64(700_000_000 * pace))
+            guard sheet == self.sheet else { return }
             self.message = nil
             delegate?.readerEnded(.closed)
         }
     }
 
     func cancel() {
+        sheet += 1
         message = nil
         delegate?.readerEnded(.closed)
     }
 
     private func look() {
+        let sheet = sheet
         Task {
             try? await Task.sleep(nanoseconds: UInt64(1_600_000_000 * pace))
-            guard message != nil, good == nil, let card = cards.first else { return }
+            guard sheet == self.sheet, good == nil, let card = cards.first else { return }
             if card.kind == "never" { return }
             if cards.count > 1 { cards.removeFirst() }
             if card.kind == "payment" { delegate?.readerFoundForeignCard() } else {
@@ -138,7 +149,7 @@ final class PretendCard: Type2Link {
             let at = Int(command[1]) * 4
             memory.replaceSubrange(at..<(at + 4), with: command[2..<6])
             // A card that says yes and quietly spoils something else.
-            if kind == "faulty" { memory[16 + 480] ^= 0x01 }
+            if kind == "faulty" { memory[16 + profile.capacity - 4] = 0x01 }
             return [0x0A]
         default: throw LinkError("Unexpected command.")
         }

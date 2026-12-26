@@ -49,6 +49,21 @@
     "ja": "リンクの準備はできますが、カードにはNFC対応のiPhoneが必要です。",
     "zh-Hant": "你可以先準備連結，但寫卡需要有 NFC 的 iPhone。"
   },
+  "wait_finish_detail": {
+    "en": "Only this card will be finished.",
+    "ja": "このカードの続きだけを書き込みます。",
+    "zh-Hant": "只會接著完成這張卡片。"
+  },
+  "other_unfinished_detail": {
+    "en": "Nothing was written to this one. The unfinished card is still waiting.",
+    "ja": "このカードには何も書き込んでいません。途中のカードがまだ残っています。",
+    "zh-Hant": "這張沒有寫入任何東西，還有一張卡片等著完成。"
+  },
+  "save_failed": {
+    "en": "This iPhone couldn't save the change. Free some space, then try again.",
+    "ja": "変更を保存できませんでした。空き容量を増やして、もう一度お試しください。",
+    "zh-Hant": "這支 iPhone 無法儲存變更。請清出一些空間再試一次。"
+  },
   "cancel": { "en": "Cancel", "ja": "キャンセル", "zh-Hant": "取消" },
   "cards_done_one": { "en": "%1$d card done", "ja": "%1$d枚できました", "zh-Hant": "已完成 %1$d 張" },
   "cards_done_other": { "en": "%1$d cards done", "ja": "%1$d枚できました", "zh-Hant": "已完成 %1$d 張" },
@@ -65,9 +80,9 @@
     "zh-Hant": "用純文字把最近的連結搬到另一支手機，或搬進來，iPhone 和 Android 都可以。目前的連結和卡片不會改變。"
   },
   "privacy_body": {
-    "en": "Your link, up to 10 recent links and the Write or Read choice are stored only on this iPhone, outside iCloud and computer backups. Clear recent links from Recent → Clear. Deleting the app removes everything.\n\nnfcraft never connects to the Internet and has no account, advertising or analytics. Card IDs and contents appear on screen while you use it. For the count of finished cards, their IDs and links are kept in memory until the app closes. If a write is interrupted, that card's ID and contents are kept in memory too. This list of cards is never saved.\n\nThe clipboard is read only when you press Paste. Move links lets you share or import links yourself.\n\nPrint labels sends labels for the links you choose to the printer you pick. A label shows the address without its query.\n\nAnyone who scans a card can read its link. The website it opens has its own privacy practices. Deleting the app does not erase a card.",
-    "ja": "リンク、最近のリンク（10件まで）、「書き込み」「読み取り」の選択は、このiPhoneの中だけに保存されます。iCloudやパソコンのバックアップには含まれません。最近のリンクは「最近 → 消去」で消せます。アプリを削除するとすべて消えます。\n\nnfcraftはインターネットに接続せず、アカウント、広告、分析ツールもありません。使用中はカードIDと内容が画面に表示されます。できあがった枚数を数えるため、そのカードのIDとリンクを、アプリを閉じるまでメモリに保持します。書き込みが途中で止まったカードのIDと内容も同じです。このカードの一覧は保存しません。\n\nクリップボードを読むのは「ペースト」を押したときだけです。「リンクの移動」では自分でリンクを共有したり取り込んだりできます。\n\n「ラベルを印刷」では、選んだリンクのラベルを、選んだプリンターに送ります。ラベルのアドレスにクエリは載りません。\n\nカードを読み取った人は誰でもリンクを見られます。開いた先のWebサイトには独自のプライバシー方針があります。アプリを削除してもカードの内容は消えません。",
-    "zh-Hant": "你的連結、最多 10 個最近的連結，以及「寫入」或「讀取」的選擇，都只存在這支 iPhone 上，不會進入 iCloud 或電腦備份。可從「最近使用 → 清除」移除最近的連結；刪除 App 會移除全部資料。\n\nnfcraft 從不連上網路，也沒有帳號、廣告或分析工具。使用時，卡片 ID 和內容會顯示在畫面上。為了計算完成的張數，已完成卡片的 ID 和連結會暫存在記憶體，直到關閉 App。如果寫入中斷，那張卡片的 ID 和內容也會暫存在記憶體。這份卡片清單不會存檔。\n\n只有在你按下「貼上」時，才會讀取剪貼簿。「搬移連結」讓你自己分享或匯入連結。\n\n「列印標籤」會把你選的連結做成標籤，送到你選擇的印表機。標籤上的網址不含查詢參數。\n\n任何人掃描卡片都能讀到連結。連結打開的網站有自己的隱私做法。刪除 App 不會抹除卡片。"
+    "en": "Your link, up to 10 recent links and the Write or Read choice are stored only on this iPhone, and marked to stay out of iCloud and computer backups. Clear recent links from Recent → Clear. Deleting the app removes everything.\n\nnfcraft never connects to the Internet and has no account, advertising or analytics. Card IDs and contents appear on screen while you use it. For the count of finished cards, their IDs and links are kept in memory until the app closes. If a write is interrupted, that card's ID and contents are kept in memory too. This list of cards is never saved.\n\nThe clipboard is read only when you press Paste. Move links lets you share or import links yourself.\n\nPrint labels sends labels for the links you choose to the printer you pick. A label shows the address without its query.\n\nAnyone who scans a card can read its link. The website it opens has its own privacy practices. Deleting the app does not erase a card.",
+    "ja": "リンク、最近のリンク（10件まで）、「書き込み」「読み取り」の選択は、このiPhoneの中だけに保存し、iCloudやパソコンのバックアップに含めないよう指定しています。最近のリンクは「最近 → 消去」で消せます。アプリを削除するとすべて消えます。\n\nnfcraftはインターネットに接続せず、アカウント、広告、分析ツールもありません。使用中はカードIDと内容が画面に表示されます。できあがった枚数を数えるため、そのカードのIDとリンクを、アプリを閉じるまでメモリに保持します。書き込みが途中で止まったカードのIDと内容も同じです。このカードの一覧は保存しません。\n\nクリップボードを読むのは「ペースト」を押したときだけです。「リンクの移動」では自分でリンクを共有したり取り込んだりできます。\n\n「ラベルを印刷」では、選んだリンクのラベルを、選んだプリンターに送ります。ラベルのアドレスにクエリは載りません。\n\nカードを読み取った人は誰でもリンクを見られます。開いた先のWebサイトには独自のプライバシー方針があります。アプリを削除してもカードの内容は消えません。",
+    "zh-Hant": "你的連結、最多 10 個最近的連結，以及「寫入」或「讀取」的選擇，都只存在這支 iPhone 上，並標記為不要放進 iCloud 或電腦備份。可從「最近使用 → 清除」移除最近的連結；刪除 App 會移除全部資料。\n\nnfcraft 從不連上網路，也沒有帳號、廣告或分析工具。使用時，卡片 ID 和內容會顯示在畫面上。為了計算完成的張數，已完成卡片的 ID 和連結會暫存在記憶體，直到關閉 App。如果寫入中斷，那張卡片的 ID 和內容也會暫存在記憶體。這份卡片清單不會存檔。\n\n只有在你按下「貼上」時，才會讀取剪貼簿。「搬移連結」讓你自己分享或匯入連結。\n\n「列印標籤」會把你選的連結做成標籤，送到你選擇的印表機。標籤上的網址不含查詢參數。\n\n任何人掃描卡片都能讀到連結。連結打開的網站有自己的隱私做法。刪除 App 不會抹除卡片。"
   },
   "NFCReaderUsageDescription": {
     "en": "nfcraft uses NFC to read a card and to write the link you chose onto it.",

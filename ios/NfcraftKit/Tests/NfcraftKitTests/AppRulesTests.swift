@@ -152,23 +152,23 @@ final class AppRulesTests: XCTestCase {
             let blank = SimulatedCard(profile)
             blank.memory[1] = 0x99
             blank.memory[3] = 0x88 ^ blank.memory[0] ^ blank.memory[1] ^ blank.memory[2]
-            let other = await present(blank, .init(destination: link, permit: permit))
+            let other = await present(blank, .init(destination: link, purpose: .replace(permit)))
             XCTAssertEqual(other.verdict, .otherCard, "a blank card was not what the operator agreed to")
             XCTAssertEqual(blank.writeCommands, 0)
 
             card.memory[16 + profile.capacity - 1] ^= 1
-            let changed = await present(card, .init(destination: link, permit: permit))
+            let changed = await present(card, .init(destination: link, purpose: .replace(permit)))
             XCTAssertEqual(changed.verdict, .unfamiliarContent)
             XCTAssertNotEqual(changed.offer, permit)
             XCTAssertEqual(card.writeCommands, 0)
 
             card.area = SimulatedCard(profile).area
-            let emptied = await present(card, .init(destination: link, permit: permit))
+            let emptied = await present(card, .init(destination: link, purpose: .replace(permit)))
             XCTAssertEqual(emptied.verdict, .otherCard)
             XCTAssertEqual(card.writeCommands, 0)
 
             let same = foreign(profile)
-            let done = await present(same, .init(destination: link, permit: permit))
+            let done = await present(same, .init(destination: link, purpose: .replace(permit)))
             XCTAssertEqual(done.verdict, .written)
         }
     }
@@ -179,7 +179,7 @@ final class AppRulesTests: XCTestCase {
         let refused = await present(card, .init(destination: link))
         XCTAssertEqual(refused.verdict, .occupiedWriteRegion)
         XCTAssertEqual(Scene(refused), .hiddenData)
-        let done = await present(card, .init(destination: link, permit: refused.offer))
+        let done = await present(card, .init(destination: link, purpose: .replace(refused.offer!)))
         XCTAssertEqual(done.verdict, .written)
     }
 
@@ -189,6 +189,67 @@ final class AppRulesTests: XCTestCase {
         XCTAssertEqual(outcome.verdict, .cardMoved)
         XCTAssertNil(outcome.card)
         XCTAssertEqual(card.writeCommands, 0)
+    }
+
+    /// The reader keeps looking after an interrupted write. Whatever comes by
+    /// next must not be written unless it is the card that was started.
+    func testFinishingACardNeverWritesAnother() async {
+        for stopAfter in 0...3 {
+            for foreign in [false, true] {
+                let card = foreign ? self.foreign() : SimulatedCard()
+                var start = Presentation.Request(destination: link)
+                if foreign { start = .init(destination: link, purpose: .replace(card.permit)) }
+                card.leaveAfterWrites = stopAfter
+                let torn = await present(card, start)
+                let uid = Array(card.memory[0..<3] + card.memory[4..<8])
+                card.dead = false
+                card.leaveAfterWrites = nil
+
+                let other = SimulatedCard()
+                other.memory[1] = 0x99
+                other.memory[3] = 0x88 ^ other.memory[0] ^ other.memory[1] ^ other.memory[2]
+                let refused = await present(other, .init(destination: link, purpose: .finish(uid)))
+                XCTAssertEqual(refused.verdict, .otherCard)
+                XCTAssertEqual(other.writeCommands, 0)
+
+                let done = await present(card, .init(destination: link, purpose: .finish(uid), recovery: torn.recovery))
+                if foreign && card.writtenPages.isEmpty {
+                    XCTAssertEqual(done.verdict, .unfamiliarContent, "nothing took, so the content still needs a yes")
+                } else {
+                    XCTAssertTrue(done.verdict.isVerifiedWrite, "\(stopAfter) \(foreign) \(done.verdict)")
+                }
+            }
+        }
+    }
+
+    func testFinishingStopsWhenSomeoneElseWroteTheCard() async throws {
+        let card = SimulatedCard()
+        card.leaveAfterWrites = 2
+        let torn = await present(card, .init(destination: link))
+        card.dead = false
+        card.leaveAfterWrites = nil
+        let uid = try XCTUnwrap(torn.recovery?.uid)
+        let theirs = try Ndef.encodeArea("https://example.org/theirs", profile: .ntag215)
+        card.memory.replaceSubrange(16..<(16 + theirs.count), with: theirs)
+        let writes = card.writeCommands
+        let stopped = await present(card, .init(destination: link, purpose: .finish(uid), recovery: torn.recovery))
+        XCTAssertEqual(stopped.verdict, .otherCard)
+        XCTAssertEqual(card.writeCommands, writes)
+    }
+
+    /// A permission that ran out never turns into an ordinary write.
+    func testAnExpiredPermissionIsAskedForAgain() async {
+        let card = foreign()
+        let late = await Presentation.run(card, .init(destination: link, purpose: .replace(card.permit)),
+                                          pause: noPause, allowed: { false })
+        XCTAssertEqual(late.verdict, .unfamiliarContent)
+        XCTAssertEqual(late.offer, card.permit)
+        let blank = SimulatedCard()
+        let permit = Presentation.Permit(uid: Array(blank.memory[0..<3] + blank.memory[4..<8]), seen: card.area)
+        let emptied = await Presentation.run(blank, .init(destination: link, purpose: .replace(permit)),
+                                             pause: noPause, allowed: { false })
+        XCTAssertEqual(emptied.verdict, .otherCard)
+        XCTAssertEqual(card.writeCommands + blank.writeCommands, 0)
     }
 
     // MARK: Scenes

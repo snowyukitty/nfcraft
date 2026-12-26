@@ -86,12 +86,13 @@
 "open_link" = "Open";
 "other_card_detail" = "The card or its contents changed. Nothing was written, and the permission has been cancelled.";
 "other_card_title" = "That isn't the same card";
+"other_unfinished_detail" = "Nothing was written to this one. The unfinished card is still waiting.";
 "partial_detail" = "The card may be partly written. Hold the same card again to finish.";
 "partial_title" = "Not finished yet";
 "paste_extra" = "Copy just the link, then paste again.";
 "paste_nothing" = "There's no link to paste. Copy one first.";
 "preview_links" = "Preview";
-"privacy_body" = "Your link, up to 10 recent links and the Write or Read choice are stored only on this iPhone, outside iCloud and computer backups. Clear recent links from Recent → Clear. Deleting the app removes everything.\n\nnfcraft never connects to the Internet and has no account, advertising or analytics. Card IDs and contents appear on screen while you use it. For the count of finished cards, their IDs and links are kept in memory until the app closes. If a write is interrupted, that card's ID and contents are kept in memory too. This list of cards is never saved.\n\nThe clipboard is read only when you press Paste. Move links lets you share or import links yourself.\n\nPrint labels sends labels for the links you choose to the printer you pick. A label shows the address without its query.\n\nAnyone who scans a card can read its link. The website it opens has its own privacy practices. Deleting the app does not erase a card.";
+"privacy_body" = "Your link, up to 10 recent links and the Write or Read choice are stored only on this iPhone, and marked to stay out of iCloud and computer backups. Clear recent links from Recent → Clear. Deleting the app removes everything.\n\nnfcraft never connects to the Internet and has no account, advertising or analytics. Card IDs and contents appear on screen while you use it. For the count of finished cards, their IDs and links are kept in memory until the app closes. If a write is interrupted, that card's ID and contents are kept in memory too. This list of cards is never saved.\n\nThe clipboard is read only when you press Paste. Move links lets you share or import links yourself.\n\nPrint labels sends labels for the links you choose to the printer you pick. A label shows the address without its query.\n\nAnyone who scans a card can read its link. The website it opens has its own privacy practices. Deleting the app does not erase a card.";
 "privacy_title" = "Privacy";
 "problem_ascii" = "Use only plain letters, numbers and symbols.";
 "problem_backslash" = "Remove the backslash (\\).";
@@ -126,6 +127,7 @@
 "replace_card" = "Replace this card…";
 "replace_confirm" = "Replace this card";
 "replace_title" = "Replace what's on this card?";
+"save_failed" = "This iPhone couldn't save the change. Free some space, then try again.";
 "seek_read_detail" = "Hold it to the top of your iPhone. Nothing will be written.";
 "seek_read_title" = "Bring the card close";
 "seek_write_detail" = "Hold it to the top of your iPhone, against the back.";
@@ -153,6 +155,7 @@
 "unsupported_title" = "This card isn't supported";
 "url_accessibility" = "Web link, starting with https";
 "use_this_link" = "Use this link";
+"wait_finish_detail" = "Only this card will be finished.";
 "wait_same_detail" = "Only this card will be replaced.";
 "wait_same_title" = "Hold the same card again";
 "weak_detail" = "Weak contact. Still trying.";

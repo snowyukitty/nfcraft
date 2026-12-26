@@ -62,13 +62,14 @@ final class FlowTests: XCTestCase {
 
     private func audit() throws {
         guard #available(iOS 17.0, *) else { return }
-        let kinds: XCUIAccessibilityAuditType = [.contrast, .elementDetection, .hitRegion, .sufficientElementDescription, .trait]
+        let kinds: XCUIAccessibilityAuditType = [.contrast, .elementDetection, .hitRegion, .sufficientElementDescription,
+                                                  .trait, .textClipped]
         try app.performAccessibilityAudit(for: kinds) { issue in
             let label = issue.element?.label ?? ""
             print("AUDIT", issue.compactDescription, "|", label, "|", issue.element?.identifier ?? "")
             // The system draws its own paste button, and an address is what it is.
             let address = issue.auditType == .sufficientElementDescription && label.contains("example.")
-            return issue.element == nil || issue.element?.identifier == "system-paste" || address
+            return issue.element?.identifier == "system-paste" || address
         }
     }
 
@@ -123,6 +124,30 @@ final class FlowTests: XCTestCase {
         details.tap()
         sleep(1)
         shoot("finished-details")
+    }
+
+    /// The sheet stays on after an interrupted write. A blank card that comes
+    /// by then is not the one that was started.
+    func testAnInterruptedWriteWaitsForItsOwnCard() {
+        launch(["NFCRAFT_LINKS": link, "NFCRAFT_CARD": "torn:7 blank:8 blank:7", "NFCRAFT_PACE": "2"])
+        primary.tap()
+        expect("other_card_title")
+        waitUntilReady()
+        shoot("other-while-unfinished")
+        primary.tap()
+        expect("finished_title")
+    }
+
+    func testAFullPhoneNeverPretendsToForget() {
+        launch(["NFCRAFT_LINKS": link, "NFCRAFT_STORE": "stuck"])
+        let recent = app.buttons[word("recent_button")]
+        if !recent.isHittable { app.swipeUp() }
+        recent.tap()
+        app.buttons[word("clear_history")].tap()
+        app.alerts.buttons[word("clear_history")].tap()
+        XCTAssertTrue(app.staticTexts[word("save_failed")].waitForExistence(timeout: 10))
+        shoot("not-saved")
+        XCTAssertTrue(recent.exists)
     }
 
     func testUnfamiliarContentIsReplacedOnlyAfterAsking() throws {
