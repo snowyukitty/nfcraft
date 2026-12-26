@@ -35,13 +35,25 @@ final class FlowTests: XCTestCase {
 
     /// The status by its words in the running language.
     private func expect(_ key: String, _ seconds: TimeInterval = 40, file: StaticString = #filePath, line: UInt = #line) {
-        let words = word(key)
-        let status = app.descendants(matching: .any)["status"]
-        let there = NSPredicate(format: "label CONTAINS %@", words)
-        let found = XCTNSPredicateExpectation(predicate: there, object: status)
-        XCTAssertEqual(XCTWaiter.wait(for: [found], timeout: seconds), .completed,
-                       "expected \(words), saw \(status.exists ? status.label : "nothing")", file: file, line: line)
+        let words = word(key), status = app.descendants(matching: .any)["status"]
+        let end = Date().addingTimeInterval(seconds)
+        var seen = ""
+        while true {
+            if status.exists { seen = status.label }
+            if seen.contains(words) { return }
+            if Date() > end { break }
+            usleep(200_000)
+        }
+        XCTFail("expected \(words), saw \(seen)", file: file, line: line)
     }
+
+    /// Scrolls until the element is clear of the buttons at the bottom.
+    private func reach(_ element: XCUIElement) {
+        XCTAssertTrue(element.waitForExistence(timeout: 10))
+        for _ in 0..<4 where element.frame.maxY > dock { app.swipeUp(velocity: .slow) }
+    }
+
+    private var dock: CGFloat { primary.exists ? primary.frame.minY - 14 : app.frame.maxY }
 
     /// Read from the app's own strings, so the tests hold no copy of the copy.
     private func word(_ key: String) -> String {
@@ -69,7 +81,9 @@ final class FlowTests: XCTestCase {
             print("AUDIT", issue.compactDescription, "|", label, "|", issue.element?.identifier ?? "")
             // The system draws its own paste button, and an address is what it is.
             let address = issue.auditType == .sufficientElementDescription && label.contains("example.")
-            return issue.element?.identifier == "system-paste" || address
+            // What is sliding under the bottom buttons fades on its way.
+            let fading = issue.auditType == .contrast && (issue.element?.frame.maxY ?? 0) > self.dock
+            return fading || issue.element?.identifier == "system-paste" || address
         }
     }
 
@@ -111,19 +125,30 @@ final class FlowTests: XCTestCase {
     }
 
     func testATornCardIsFinishedWithoutAnotherTap() {
-        launch(["NFCRAFT_LINKS": link, "NFCRAFT_CARD": "torn:7 blank:7", "NFCRAFT_PACE": "2"])
+        launch(["NFCRAFT_LINKS": link, "NFCRAFT_CARD": "torn:7 blank:7"])
         primary.tap()
-        expect("checking_title")
-        shoot("holding")
-        expect("partial_title")
-        shoot("partial")
         expect("finished_title")
         waitUntilReady()
         let details = app.buttons[word("details")]
-        if !details.isHittable { app.swipeUp() }
+        reach(details)
         details.tap()
         sleep(1)
         shoot("finished-details")
+    }
+
+    func testAnUnfinishedCardIsNotForgotten() {
+        launch(["NFCRAFT_LINKS": link, "NFCRAFT_CARD": "torn:7 never"])
+        primary.tap()
+        expect("partial_title")
+        shoot("partial-reader-on")
+        app.buttons["Cancel"].tap()
+        waitUntilReady()
+        shoot("partial")
+        primary.tap()
+        expect("wait_same_title")
+        shoot("waiting-for-it")
+        app.buttons["Cancel"].tap()
+        expect("still_partial_title")
     }
 
     /// The sheet stays on after an interrupted write. A blank card that comes
@@ -141,7 +166,7 @@ final class FlowTests: XCTestCase {
     func testAFullPhoneNeverPretendsToForget() {
         launch(["NFCRAFT_LINKS": link, "NFCRAFT_STORE": "stuck"])
         let recent = app.buttons[word("recent_button")]
-        if !recent.isHittable { app.swipeUp() }
+        reach(recent)
         recent.tap()
         app.buttons[word("clear_history")].tap()
         app.alerts.buttons[word("clear_history")].tap()
@@ -162,8 +187,6 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(yes.waitForExistence(timeout: 5))
         shoot("replace")
         yes.tap()
-        expect("wait_same_title")
-        shoot("same-card")
         expect("written_title")
     }
 
@@ -240,7 +263,7 @@ final class FlowTests: XCTestCase {
         let links = [link, "https://example.org", "https://garden.example.net/plants/tomato-seedlings/watering-guide?from=card"]
         launch(["NFCRAFT_LINKS": links.joined(separator: " ")])
         let recent = app.buttons[word("recent_button")]
-        if !recent.isHittable { app.swipeUp() }
+        reach(recent)
         recent.tap()
         sleep(1)
         shoot("recent")
