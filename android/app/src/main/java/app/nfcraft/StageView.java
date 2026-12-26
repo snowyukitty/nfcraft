@@ -33,10 +33,6 @@ public final class StageView extends View {
     private final Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint words = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF box = new RectF();
-    private final Path sleeve = new Path();
-    private final Path rim = new Path();
-    private final Path eyes = new Path();
-    private final Path mouth = new Path();
     private final Path part = new Path();
     private final PathMeasure measure = new PathMeasure();
     private final DashPathEffect ringDash = new DashPathEffect(new float[]{7, 6}, 0);
@@ -55,6 +51,8 @@ public final class StageView extends View {
     private float fraction;
     private float shownFraction;
     private String slip = "";
+    /** Shapes only. Which link this is; whether it was proven is the scene's to say. */
+    private FaceArt art = new FaceArt(LinkFace.BRAND);
 
     public StageView(Context context) {
         this(context, null);
@@ -71,22 +69,7 @@ public final class StageView extends View {
         line.setStrokeCap(Paint.Cap.ROUND);
         line.setStrokeJoin(Paint.Join.ROUND);
 
-        // The sleeve is the app icon's own shape: same crown, eyes and smile.
-        sleeve.moveTo(-57, -36);
-        sleeve.lineTo(-28.5f, -36); sleeve.lineTo(-17, -25); sleeve.lineTo(0, -36);
-        sleeve.lineTo(17, -25); sleeve.lineTo(28.5f, -36); sleeve.lineTo(57, -36);
-        sleeve.lineTo(57, 17); sleeve.quadTo(57, 36, 38, 36);
-        sleeve.lineTo(-38, 36); sleeve.quadTo(-57, 36, -57, 17); sleeve.close();
-        rim.moveTo(0, -36);
-        rim.lineTo(17, -25); rim.lineTo(28.5f, -36); rim.lineTo(57, -36);
-        rim.lineTo(57, 17); rim.quadTo(57, 36, 38, 36);
-        rim.lineTo(-38, 36); rim.quadTo(-57, 36, -57, 17); rim.lineTo(-57, -36);
-        rim.lineTo(-28.5f, -36); rim.lineTo(-17, -25); rim.close();
-        measure.setPath(rim, false);
-        eyes.moveTo(-40, -14); eyes.lineTo(-6, -14); eyes.lineTo(-11.5f, 8); eyes.lineTo(-40, 8); eyes.close();
-        eyes.moveTo(6, -14); eyes.lineTo(40, -14); eyes.lineTo(40, 8); eyes.lineTo(11.5f, 8); eyes.close();
-        mouth.moveTo(-28.5f, 16); mouth.lineTo(28.5f, 16);
-        mouth.quadTo(23, 28, 0, 28); mouth.quadTo(-23, 28, -28.5f, 16); mouth.close();
+        measure.setPath(art.rim, false);
         pose(scene, 0, to);
         System.arraycopy(to, 0, from, 0, 6);
     }
@@ -118,6 +101,13 @@ public final class StageView extends View {
     /** The host shown on the paper slip that rises from a proven or read card. */
     void slip(String host) {
         slip = host == null ? "" : host;
+        invalidate();
+    }
+
+    void face(LinkFace face) {
+        if (art.face.equals(face)) return;
+        art = new FaceArt(face);
+        measure.setPath(art.rim, false);
         invalidate();
     }
 
@@ -307,20 +297,20 @@ public final class StageView extends View {
         c.save();
         c.translate(contact ? 1 : 2, contact ? 1.5f : 4);
         fill.setColor(0x2E271F19);
-        c.drawPath(sleeve, fill);
+        c.drawPath(art.sleeve, fill);
         c.restore();
         // A die-cut paper border separates the pumpkin from every ground.
         line.setPathEffect(null);
         line.setStrokeWidth(7);
         line.setColor(Look.PAPER);
-        c.drawPath(rim, line);
+        c.drawPath(art.rim, line);
         fill.setColor(lit ? blend(Look.PUMPKIN, 0xFFFFB45C, light) : Look.PUMPKIN);
-        c.drawPath(sleeve, fill);
+        c.drawPath(art.sleeve, fill);
         line.setStrokeWidth(1.6f);
         line.setColor(lit ? 0xFFFFC988 : 0xFFE98F35);
         for (int x : new int[]{-46, 0, 46}) {
             part.reset();
-            part.moveTo(x * 0.92f, x == 0 ? -33 : -31);
+            part.moveTo(x * 0.92f, x == 0 ? art.middle() + 3 : -31);
             part.quadTo(x * 1.12f, 0, x * 0.86f, 32);
             c.drawPath(part, line);
         }
@@ -339,9 +329,9 @@ public final class StageView extends View {
         } else if (face == Scene.Face.HALF) {
             float at = 0; // The rim carries the real fraction; the face only says "half".
             c.save();
-            c.clipRect(-57, -36, at, 36);
-            c.drawPath(eyes, fill);
-            c.drawPath(mouth, fill);
+            c.clipRect(-57, -50, at, 36);
+            c.drawPath(art.eyes, fill);
+            c.drawPath(art.mouth, fill);
             c.restore();
             c.save();
             c.clipRect(at, -36, 57, 36);
@@ -350,14 +340,14 @@ public final class StageView extends View {
         } else if (face == Scene.Face.PUZZLED) {
             c.save();
             c.clipRect(-57, -36, 0, 36);
-            c.drawPath(eyes, fill);
+            c.drawPath(art.eyes, fill);
             c.restore();
             c.save();
             c.translate(23, -3);
             c.scale(0.68f, 0.68f);
             c.translate(-23, 3);
             c.clipRect(0, -36, 80, 36);
-            c.drawPath(eyes, fill);
+            c.drawPath(art.eyes, fill);
             c.restore();
             line.setColor(dark);
             line.setStrokeWidth(4);
@@ -367,13 +357,13 @@ public final class StageView extends View {
             part.quadTo(10, 28, 20, 20);
             c.drawPath(part, line);
         } else {
-            c.drawPath(eyes, fill);
-            c.drawPath(mouth, fill);
+            c.drawPath(art.eyes, fill);
+            c.drawPath(art.mouth, fill);
             if (face == Scene.Face.LIT && light > 0) {
                 fill.setColor(Color.argb(Math.round(255 * light), 255, 246, 184));
-                c.drawPath(eyes, fill);
+                c.drawPath(art.eyes, fill);
                 fill.setColor(Color.argb(Math.round(255 * ease(span(t, 210, 220))), 255, 246, 184));
-                c.drawPath(mouth, fill);
+                c.drawPath(art.mouth, fill);
             }
         }
     }
@@ -405,7 +395,7 @@ public final class StageView extends View {
             if (scene.face == Scene.Face.HALF) {
                 line.setPathEffect(restDash);
                 line.setColor(0x80214B40);
-                c.drawPath(rim, line);
+                c.drawPath(art.rim, line);
                 line.setPathEffect(null);
             }
             part.reset();
@@ -426,7 +416,8 @@ public final class StageView extends View {
     /** The card inside the sleeve: the icon's own raised paper, with the host on it. */
     private void slip(Canvas c, float a) {
         c.save();
-        c.translate(0, -36 + 20 * (1 - a));
+        // A tall crown stands in front of the paper, so the paper rises further.
+        c.translate(0, -36 - art.lift() + 20 * (1 - a));
         c.rotate(-5 * a);
         float half = scene == Scene.TOO_LONG ? 74 : 45;
         fill.setColor(0x24271F19);
@@ -442,7 +433,7 @@ public final class StageView extends View {
             float room = half * 2 - 10;
             float width = words.measureText(text);
             if (width > room) {
-                words.setTextSize(Math.max(6f, 9.5f * room / width));
+                words.setTextSize(Math.max(6f, 9.3f * room / width));
                 while (words.measureText(text) > room && text.length() > 4) {
                     text = text.substring(0, text.length() - 2) + "\u2026";
                 }
@@ -507,7 +498,7 @@ public final class StageView extends View {
     private void place(Canvas c) {
         c.save(); c.translate(112, 74); c.rotate(-6); c.scale(0.95f, 0.95f);
         line.setPathEffect(ringDash); line.setColor(Look.PAPER); line.setStrokeWidth(3);
-        c.drawPath(rim, line); line.setPathEffect(null); c.restore();
+        c.drawPath(art.rim, line); line.setPathEffect(null); c.restore();
     }
 
     private void arrows(Canvas c, long t) {

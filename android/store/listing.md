@@ -1,4 +1,4 @@
-# Store listing — Android 0.6.0
+# Store listing — Android 0.7.0
 
 Ready to paste. Limits checked by `android/tools/check_listing.py`: title 30,
 short description 80, full description 4000 characters.
@@ -28,6 +28,8 @@ MADE FOR DOING IT PROPERLY
 EASY TO KEEP GOING
 • Paste a link, or share one from your browser.
 • Your last 10 links stay close at hand.
+• Every link has its own lantern face, so you can tell your cards apart.
+• Print matching labels to stick on them, or save a PDF.
 • A string of small lanterns counts the cards you've finished.
 • Each result has its own colour, picture, sound and vibration.
 • English, 繁體中文 and 日本語. Works with large text and TalkBack labels.
@@ -45,7 +47,7 @@ Questions? dokoii@proton.me
 nfcraft is open source: github.com/snowyukitty/nfcraft
 
 ### Release notes
-A completely new look. Watch your card on screen, wait for the lantern to light, and know that every byte was checked. Adds 繁體中文 and 日本語, read-only mode with open, copy and share, and safer recovery when a card slips.
+A completely new look. Watch your card on screen, wait for the lantern to light, and know that every byte was checked. Every link gets its own lantern face, with labels to print. Adds 繁體中文 and 日本語, read-only mode with open, copy and share, and safer recovery when a card slips.
 
 ## zh-TW
 
@@ -69,6 +71,8 @@ nfcraft：NFC 連結寫卡
 一張接一張也輕鬆
 • 貼上連結，或從瀏覽器分享過來。
 • 最近 10 個連結隨手可用。
+• 每個連結都有自己的燈籠臉，一疊卡片也分得出來。
+• 可以印出相同的臉當標籤貼上，或存成 PDF。
 • 一串小燈籠，數著你完成的卡片。
 • 每種結果都有自己的顏色、圖畫、聲音和震動。
 • 支援繁體中文、English、日本語，也支援大字級與 TalkBack 標籤。
@@ -86,7 +90,7 @@ nfcraft：NFC 連結寫卡
 nfcraft 是開放原始碼：github.com/snowyukitty/nfcraft
 
 ### Release notes
-全新的樣子。看著畫面上的卡片，等燈籠亮起，就知道每個位元組都檢查過了。新增繁體中文與日本語、能打開／複製／分享的讀取模式，卡片滑開時也能更安全地接續。
+全新的樣子。看著畫面上的卡片，等燈籠亮起，就知道每個位元組都檢查過了。每個連結都有自己的燈籠臉，還能印成標籤。新增繁體中文與日本語、能打開／複製／分享的讀取模式，卡片滑開時也能更安全地接續。
 
 ## ja-JP
 
@@ -110,6 +114,8 @@ WebリンクをNFCカードに書き込み、正しく書けたことまで確�
 何枚でも続けやすく
 • リンクは貼り付け、またはブラウザから共有。
 • 最近のリンクを10件まで手元に。
+• リンクごとにランタンの顔が決まっていて、カードを見分けられます。
+• 同じ顔のラベルを印刷して貼れます。PDFにも保存できます。
 • できあがった枚数を、小さなランタンが数えます。
 • 結果ごとに色、絵、音、振動が違います。
 • 日本語、English、繁體中文に対応。大きな文字とTalkBackのラベルにも対応しています。
@@ -127,4 +133,4 @@ NFC対応のAndroidスマホと、ロックされていないNTAG213、NTAG215�
 nfcraftはオープンソースです：github.com/snowyukitty/nfcraft
 
 ### Release notes
-見た目を一新しました。画面のカードを見ながら、ランタンがつくのを待つだけ。すべてのバイトを確かめた合図です。日本語と繁體中文、開く・コピー・共有ができる読み取りモード、カードがずれたときの安全な再開に対応しました。
+見た目を一新しました。画面のカードを見ながら、ランタンがつくのを待つだけ。すべてのバイトを確かめた合図です。リンクごとの顔とラベル印刷、日本語と繁體中文、開く・コピー・共有ができる読み取りモード、カードがずれたときの安全な再開に対応しました。

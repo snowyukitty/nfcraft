@@ -212,6 +212,7 @@ final class Look {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path shape = new Path();
         private final float unit;
+        private Drawable face;
 
         Tag(Context context) {
             unit = dp(context, 1);
@@ -234,6 +235,12 @@ final class Look {
             shape.addCircle(b.left + 19 * unit, (b.top + bottom) / 2, 5.5f * unit, Path.Direction.CW);
         }
 
+        /** The face this link has, unlit, at the far end of the tag; none without a link. */
+        void setFace(Drawable face) {
+            this.face = face;
+            invalidateSelf();
+        }
+
         @Override public void draw(Canvas canvas) {
             canvas.save();
             canvas.translate(0, 3 * unit);
@@ -248,6 +255,12 @@ final class Look {
             paint.setStrokeWidth(2.5f * unit);
             paint.setColor(PUMPKIN);
             canvas.drawCircle(b.left + 19 * unit, (b.top + b.bottom - 4 * unit) / 2, 7 * unit, paint);
+            if (face == null) return;
+            int width = face.getIntrinsicWidth(), height = face.getIntrinsicHeight();
+            int left = Math.round(b.right - 14 * unit) - width;
+            int top = Math.round((b.top + b.bottom - 4 * unit - height) / 2);
+            face.setBounds(left, top, left + width, top + height);
+            face.draw(canvas);
         }
 
         @Override public void setAlpha(int alpha) { }

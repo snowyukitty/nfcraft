@@ -28,6 +28,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.print.PrintManager;
 import android.provider.Settings;
 import android.text.Editable;
 import android.text.Html;
@@ -43,8 +44,11 @@ import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
+import android.widget.ArrayAdapter;
+import android.widget.CheckedTextView;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ListView;
 import android.widget.PopupMenu;
 import android.widget.RadioButton;
 import android.widget.ScrollView;
@@ -60,10 +64,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * One screen that writes one card at a time.
@@ -106,7 +108,8 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
     /** The activity on screen, so a card outlived by its activity still reports somewhere. */
     private static MainActivity front;
     private static CardJob.Result undelivered;
-    private static final Set<String> PROVEN = Collections.synchronizedSet(new LinkedHashSet<>());
+    /** Card ID to the link it was proven to hold, in the order the cards were finished. */
+    private static final Map<String, String> PROVEN = Collections.synchronizedMap(new LinkedHashMap<>());
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ScanGate scanGate = new ScanGate();
@@ -125,6 +128,7 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
     private TextView headline;
     private TextView detail;
     private View linkTag;
+    private Look.Tag tag;
     private TextView linkLabel;
     private TextView linkShown;
     private EditText url;
@@ -223,7 +227,8 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
         boolean landscape = findViewById(R.id.stageScroll) != null;
         ground = new Look.Ground(this, !landscape);
         stage.setBackground(ground);
-        linkTag.setBackground(new Look.Tag(this));
+        tag = new Look.Tag(this);
+        linkTag.setBackground(tag);
         evidence.setBackground(Look.rounded(this, Look.PAPER, 14));
         for (int id : new int[]{R.id.brandTitle, R.id.headline, R.id.counter, R.id.modeWrite, R.id.modeRead}) {
             ((TextView) findViewById(id)).setTypeface(Look.bold(this));
@@ -412,6 +417,7 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
         String held = result == null ? null : result.held;
         stageView.slip(scene == Scene.READ_LINK ? LinkInput.host(held)
                 : scene.lit() || scene == Scene.TOO_LONG ? LinkInput.host(result == null ? link : result.link) : "");
+        stageView.face(faceOnStage());
         stageView.show(scene);
         stageView.setVisibility(editing ? View.GONE : View.VISIBLE);
         if (scene == Scene.WRITING || scene == Scene.PARTIAL) stageView.progress(done0, total0);
@@ -423,6 +429,10 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
         linkShown.setTypeface(shown.isEmpty() ? Look.body(this) : Look.mono(this));
         linkShown.setText(shown.isEmpty() ? getString(R.string.link_empty) : emphasized(shown));
         linkShown.setVisibility(editing ? View.GONE : View.VISIBLE);
+        boolean faced = !editing && Ndef.problem(shown) == null;
+        tag.setFace(faced ? new FaceArt.Picture(LinkFace.of(shown), Look.dp(this, 44)) : null);
+        linkTag.setPaddingRelative(linkTag.getPaddingStart(), linkTag.getPaddingTop(),
+                Look.dp(this, faced ? 68 : 16), linkTag.getPaddingBottom());
         linkTag.setClickable(!editing && !reading);
         linkTag.setFocusable(!editing && !reading);
         linkTag.setContentDescription(editing ? null : linkLabel.getText() + ". " + linkShown.getText());
@@ -454,7 +464,11 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
 
         int count = PROVEN.size();
         tally.setVisibility(count > 0 && !editing && !readOnly ? View.VISIBLE : View.GONE);
-        ((LanternString) findViewById(R.id.lanterns)).setCount(count);
+        List<LinkFace> faces = new ArrayList<>();
+        synchronized (PROVEN) {
+            for (String proven : PROVEN.values()) faces.add(LinkFace.of(proven));
+        }
+        ((LanternString) findViewById(R.id.lanterns)).setFaces(faces);
         ((TextView) findViewById(R.id.counter)).setText(
                 getResources().getQuantityString(R.plurals.cards_done, count, count));
 
@@ -467,6 +481,19 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
             ScrollView left = findViewById(R.id.stageScroll);
             if (left != null) left.scrollTo(0, 0);
         }
+    }
+
+    /**
+     * The card's own face once its link is known, or the face it is about to get.
+     * A card that was refused or set aside keeps the plain one.
+     */
+    private LinkFace faceOnStage() {
+        if (scene == Scene.READ_LINK) return LinkFace.of(result.held);
+        if (scene.ground == Look.ORANGE || scene.ground == Look.CORAL || readOnly && !scene.lit()) {
+            return LinkFace.BRAND;
+        }
+        String target = result == null ? link : result.link;
+        return Ndef.problem(target) == null ? LinkFace.of(target) : LinkFace.BRAND;
     }
 
     private String message() {
@@ -866,12 +893,14 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
 
     private void showMore(View anchor) {
         PopupMenu menu = new PopupMenu(this, anchor);
+        menu.getMenu().add(0, 4, 0, R.string.labels_title);
         menu.getMenu().add(0, 1, 1, R.string.transfer_links);
         menu.getMenu().add(0, 2, 2, R.string.privacy_title);
         menu.getMenu().add(0, 3, 3, R.string.email_support);
         menu.setOnMenuItemClickListener(item -> {
             if (item.getItemId() == 1) showLinkTransfer();
             else if (item.getItemId() == 2) showPrivacy();
+            else if (item.getItemId() == 4) showLabels();
             else emailSupport();
             return true;
         });
@@ -1064,7 +1093,7 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
         if (entries.isEmpty()) {
             dialog.setMessage(R.string.recent_empty);
         } else {
-            dialog.setItems(entries.toArray(new String[0]), (d, index) -> {
+            dialog.setAdapter(new LinkRows(this, android.R.layout.simple_list_item_1, entries), (d, index) -> {
                 String selected = entries.get(index);
                 endEdit();
                 setLink(selected, false, null);
@@ -1082,6 +1111,67 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
         }
         showModal(dialog);
     }
+
+    // ---- Labels -----------------------------------------------------------------
+
+    /** Links with their faces. Long links wrap; the end is often what differs. */
+    private static final class LinkRows extends ArrayAdapter<String> {
+        LinkRows(Context context, int row, List<String> links) {
+            super(context, row, links);
+        }
+
+        @Override public View getView(int position, View old, ViewGroup parent) {
+            TextView row = (TextView) super.getView(position, old, parent);
+            row.setTypeface(Look.body(getContext()));
+            row.setTextSize(15);
+            row.setTextColor(Look.INK);
+            row.setMinHeight(Look.dp(getContext(), 60));
+            row.setPaddingRelative(Look.dp(getContext(), 24), Look.dp(getContext(), 8),
+                    Look.dp(getContext(), 20), Look.dp(getContext(), 8));
+            row.setCompoundDrawablePadding(Look.dp(getContext(), 14));
+            row.setCompoundDrawablesRelativeWithIntrinsicBounds(
+                    new FaceArt.Picture(LinkFace.of(getItem(position)), Look.dp(getContext(), 40)), null,
+                    row instanceof CheckedTextView ? row.getCompoundDrawablesRelative()[2] : null, null);
+            return row;
+        }
+    }
+
+    void showLabels() {
+        List<String> entries = recentUrls.entries();
+        AlertDialog.Builder builder = new AlertDialog.Builder(this).setTitle(R.string.labels_title)
+                .setNegativeButton(android.R.string.cancel, null);
+        if (entries.isEmpty()) {
+            showModal(builder.setMessage(R.string.recent_empty));
+            return;
+        }
+        AlertDialog dialog = showModal(builder
+                .setAdapter(new LinkRows(this, android.R.layout.simple_list_item_multiple_choice, entries), null)
+                .setPositiveButton(R.string.labels_next, null));
+        if (dialog == null) return;
+        ListView list = dialog.getListView();
+        list.setChoiceMode(ListView.CHOICE_MODE_MULTIPLE);
+        for (int i = 0; i < entries.size(); i++) list.setItemChecked(i, true);
+        TextView next = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        list.setOnItemClickListener((parent, row, position, id) -> next.setEnabled(list.getCheckedItemCount() > 0));
+        next.setOnClickListener(v -> {
+            List<String> chosen = new ArrayList<>();
+            for (int i = 0; i < entries.size(); i++) if (list.isItemChecked(i)) chosen.add(entries.get(i));
+            dialog.dismiss();
+            print(chosen);
+        });
+    }
+
+    private void print(List<String> chosen) {
+        PrintManager printer = (PrintManager) getSystemService(PRINT_SERVICE);
+        try {
+            if (printer == null) throw new ActivityNotFoundException();
+            printer.print("nfcraft labels", new LabelSheet(this, chosen), null);
+        } catch (ActivityNotFoundException e) {
+            toast(R.string.labels_unavailable);
+        }
+    }
+
+    // ---- Moving links to another phone --------------------------------------------
 
     private void showLinkTransfer() {
         showModal(new AlertDialog.Builder(this).setTitle(R.string.transfer_links)
@@ -1307,7 +1397,7 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
         if (r.verdict != CardJob.Verdict.MOVED) permit = null;
         boolean good = r.verdict.isVerifiedWrite() || r.verdict == CardJob.Verdict.ALREADY;
         boolean confirmed = r.verdict == CardJob.Verdict.ALREADY && request.recovery != null && r.recovery == null;
-        if (r.card != null && (r.verdict.isVerifiedWrite() || confirmed)) PROVEN.add(r.card.uidHex());
+        if (r.card != null && (r.verdict.isVerifiedWrite() || confirmed)) PROVEN.put(r.card.uidHex(), r.link);
         if (good) {
             lastCard = id;
             lastCardAt = SystemClock.elapsedRealtime();

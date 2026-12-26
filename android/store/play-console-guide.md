@@ -1,4 +1,4 @@
-# Play Console preparation sheet — Android 0.6.0
+# Play Console preparation sheet — Android 0.7.0
 
 The application ID is **`app.nfcraft`**, chosen by the owner on 2026-12-25. It
 replaces the earlier hold; see [identity](../../docs/ANDROID-IDENTITY.md).
@@ -29,7 +29,7 @@ describes the current flow. Default language is not a territory selection.
 | App access | All functionality is available without login; hardware is needed for NFC, see reviewer note below |
 | Ads | No ads; no advertising SDK or advertising ID permission |
 | Account creation | None |
-| In-app purchases | None in 0.6.0; voluntary-support product is a future proposal |
+| In-app purchases | None in 0.7.0; voluntary-support product is a future proposal |
 | Category | Tools is the proposed best fit; select only relevant available tags |
 | Target audience | Owner must choose actual intended age groups; do not select children just for reach |
 | Content rating | Complete IARC for the actual NFC utility; do not invent an assigned rating |

@@ -1,6 +1,6 @@
 # nfcraft for Android
 
-Version **0.6.0** (code 9). Writes one https link to an exact **NTAG213, NTAG215
+Version **0.7.0** (code 10). Writes one https link to an exact **NTAG213, NTAG215
 or NTAG216** and proves it by reading the whole card back. See
 [the profile contract](../docs/ANDROID-TAGS.md). Permissions: NFC and vibration.
 No runtime libraries.

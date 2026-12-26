@@ -1,5 +1,18 @@
 # Changelog
 
+## Android 0.7.0 — 2026-12-26
+
+- Every link has its own lantern face, the same on every phone, so cards that
+  look alike can be told apart. It shows before writing, on a finished card, on a
+  card you read, in Recent, and on the string of finished cards. See
+  [the face rules](docs/LINK-FACES.md).
+- ⋯ → Print labels lays out cut-out labels through Android's own print screen,
+  which can also save a PDF. No new permission and no library.
+- Light still means proof: faces on labels, in lists and on cards that were only
+  read are always unlit. A refused card keeps the plain face.
+- The privacy text now says that finished cards' IDs and links are held in memory
+  for the count. The IDs already were; the links are new.
+
 ## Android 0.6.0 — 2026-12-25
 
 - New interface built around one idea: the card on screen is the card in your

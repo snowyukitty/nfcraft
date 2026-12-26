@@ -2,7 +2,7 @@
 
 Developer: snowyukitty
 Contact: dokoii@proton.me
-Effective: 25 December 2026
+Effective: 26 December 2026
 
 nfcraft writes a web link you choose to an NFC card you hold against your phone.
 
@@ -13,9 +13,10 @@ Internet permission, no account, no advertising and no analytics.
 
 - The link you are working with, up to 10 recent links, and whether the app is
   set to Write or Read. These are kept in the app's private storage.
-- While you use the app, a card's ID and contents are shown on screen. If a
-  write is interrupted, that card's ID and contents are held in memory until the
-  card is finished or the app closes. They are never saved to storage.
+- While you use the app, a card's ID and contents are shown on screen. To count
+  finished cards, their IDs and links are held in memory until the app closes. If
+  a write is interrupted, that card's ID and contents are held in memory too.
+  None of this is ever saved to storage.
 
 Android cloud backup and device-to-device transfer are turned off for the app.
 
@@ -26,6 +27,9 @@ Android cloud backup and device-to-device transfer are turned off for the app.
 - **Copy, Share, Open and Move links** pass a link to the clipboard or to
   another app you choose. That app, your keyboard or your clipboard service may
   keep it.
+- **Print labels** (from version 0.7.0) hands the links you choose to Android's
+  print system and to the printer or PDF service you pick there. A label shows the
+  address without its query.
 - **Email support** opens your own mail app with our address filled in. The app
   adds no links, card IDs, screenshots or attachments. If you write to us, we use
   your message only to answer you, and delete it when you ask.

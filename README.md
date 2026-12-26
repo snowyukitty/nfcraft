@@ -17,11 +17,17 @@ card back and every byte matches. If the card slips, hold the same card again an
 nfcraft finishes it. Cards it does not recognise are left alone unless you decide
 otherwise, one card at a time.
 
+Every link has its own lantern face, always the same one, so a pile of identical
+cards can be told apart: print labels, read a card, and stick on the face that
+matches. [How faces work](docs/LINK-FACES.md)
+
+<img src="docs/pictures/labels.png" width="560" alt="Printed labels: a lantern face, the site and the path for each link, with cutting lines.">
+
 No Internet permission, account, ads or analytics. English, 繁體中文 and 日本語.
 [Privacy policy](docs/PRIVACY.md) · [Android guide](android/README.md) ·
 [Which cards work, and what is never touched](docs/ANDROID-TAGS.md)
 
-**Where it stands.** Android 0.6.0 passes its automated tests with simulated
+**Where it stands.** Android 0.7.0 passes its automated tests with simulated
 cards. This version has not yet been tried with a physical card; the earlier
 0.2.0 wrote dozens of NTAG215 cards on two phones. Try a finished card with
 another phone before you hand it out.
@@ -66,7 +72,7 @@ This release adds safer legacy-data handling, stricter public exports, an occupi
 | ACS ACR1552U PC/SC adapter | Experimental source; **no physical tests**; read-only by default |
 | Desktop window / tray integration | Unsigned Windows portable build; browser/native lifecycle tested on this host; clean-machine and tray-menu visual QA outstanding |
 | Public card page and contact.vcf | Shared recipient renderer; real local Worker/D1 and narrow-browser tests pass; **not remotely deployed** |
-| Android phone writer (`android/`) | 0.6.0 single-card tool for NTAG213/215/216 in three languages; tested with simulated cards, physical check of this version outstanding |
+| Android phone writer (`android/`) | 0.7.0 single-card tool for NTAG213/215/216 in three languages; tested with simulated cards, physical check of this version outstanding |
 | Permanent locking, password changes, arbitrary rewrites | Deliberately absent |
 | Signed installer, automatic cloud synchronization, multilingual UI, public AI chat | Not included in v0.1 |
 

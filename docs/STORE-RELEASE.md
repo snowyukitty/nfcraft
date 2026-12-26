@@ -1,6 +1,9 @@
 # Mobile store preparation
 
-**2026-12-25:** the candidate is Android 0.6.0 / code 9. Listing text for three
+**2026-12-26:** the candidate is Android 0.7.0 / code 10, not yet signed. A signed 0.6.0 / code 9
+exists with the owner and is not published.
+
+**2026-12-25:** the candidate was Android 0.6.0 / code 9. Listing text for three
 languages is in `android/store/listing.md`, the privacy policy is
 [PRIVACY.md](PRIVACY.md). The application ID is `app.nfcraft`. Play Console has no app record yet. The owner builds the signed release with `android/tools/release.ps1`. Store screenshots
 must come from a real phone. The dated notes below describe 0.5.1.

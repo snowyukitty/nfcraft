@@ -133,7 +133,7 @@
     <string name="guide_2_body">Keep it flat and still, with the phone unlocked.</string>
     <string name="guide_3_title">Wait for the light</string>
     <string name="guide_3_body">A lit lantern means the whole card was read back and matches.</string>
-    <string name="guide_faq">&lt;b>Which cards work?&lt;/b>&lt;br>Unlocked NTAG213, 215 or 216. Not payment cards or access badges.&lt;br>&lt;br>&lt;b>If the card moves&lt;/b>&lt;br>Keep the same link and hold the same card again. nfcraft continues from where it stopped.&lt;br>&lt;br>&lt;b>Is my link private?&lt;/b>&lt;br>No. Anyone who scans the card can read it. nfcraft never locks a card, so it can also be rewritten.&lt;br>&lt;br>&lt;b>One last check&lt;/b>&lt;br>Scan the card with another phone. A lit lantern proves the card, not the website.</string>
+    <string name="guide_faq">&lt;b>Which cards work?&lt;/b>&lt;br>Unlocked NTAG213, 215 or 216. Not payment cards or access badges.&lt;br>&lt;br>&lt;b>If the card moves&lt;/b>&lt;br>Keep the same link and hold the same card again. nfcraft continues from where it stopped.&lt;br>&lt;br>&lt;b>Is my link private?&lt;/b>&lt;br>No. Anyone who scans the card can read it. nfcraft never locks a card, so it can also be rewritten.&lt;br>&lt;br>&lt;b>Which card is which?&lt;/b>&lt;br>Each link gives its lantern a face, and the face stays the same on every phone. Print labels from the ⋯ menu, read a card, and stick on the label with the same face and address. Now and then two links share a face, so check the address too.&lt;br>&lt;br>&lt;b>One last check&lt;/b>&lt;br>Scan the card with another phone. A lit lantern proves the card, not the website.</string>
     <string name="share_title">Use this link?</string>
     <string name="share_body">%1$s\n\nnfcraft will switch to Read. Nothing is written until you choose Write.</string>
     <string name="use_link">Use link</string>
@@ -161,8 +161,12 @@
     <string name="clear_history">Clear</string>
     <string name="clear_history_title">Clear recent links?</string>
     <string name="clear_history_message">Your current link and your cards stay as they are.</string>
+    <string name="labels_title">Print labels</string>
+    <string name="labels_next">Print</string>
+    <string name="labels_paper">Choose a larger paper size.</string>
+    <string name="labels_unavailable">Printing isn\'t available on this phone.</string>
     <string name="privacy_title">Privacy</string>
-    <string name="privacy_body">Your link, up to 10 recent links and the Write or Read choice are stored only on this phone. Clear recent links from Recent → Clear. Android\'s app storage settings can remove everything.\n\nThe app has no Internet permission, account, advertising or analytics. Card IDs and contents appear on screen while you use it. If a write is interrupted, that card\'s ID and contents are kept in memory until the card is finished or the app closes, and are never saved. The app is left out of cloud backup and device transfer.\n\nMove links lets you copy or import links yourself. Copying uses the system clipboard, where your keyboard or clipboard service may keep them.\n\nAnyone who scans a card can read its link. The website it opens has its own privacy practices. Clearing the app does not erase a card.</string>
+    <string name="privacy_body">Your link, up to 10 recent links and the Write or Read choice are stored only on this phone. Clear recent links from Recent → Clear. Android\'s app storage settings can remove everything.\n\nThe app has no Internet permission, account, advertising or analytics. Card IDs and contents appear on screen while you use it. For the count of finished cards, their IDs and links are kept in memory until the app closes. If a write is interrupted, that card\'s ID and contents are kept in memory too. None of this is ever saved. The app is left out of cloud backup and device transfer.\n\nMove links lets you copy or import links yourself. Copying uses the system clipboard, where your keyboard or clipboard service may keep them.\n\nPrint labels sends the links you choose to Android\'s print system and the printer or PDF service you pick there. A label shows the address without its query.\n\nAnyone who scans a card can read its link. The website it opens has its own privacy practices. Clearing the app does not erase a card.</string>
     <plurals name="cards_done">
         <item quantity="one">%1$d card done</item>
         <item quantity="other">%1$d cards done</item>

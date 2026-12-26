@@ -10,8 +10,8 @@ android {
         applicationId = "app.nfcraft"
         minSdk = 21
         targetSdk = 36
-        versionCode = 9
-        versionName = "0.6.0"
+        versionCode = 10
+        versionName = "0.7.0"
     }
 
     val signingValues = listOf("NFCRAFT_UPLOAD_STORE_FILE", "NFCRAFT_UPLOAD_STORE_PASSWORD",

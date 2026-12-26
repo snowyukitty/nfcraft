@@ -1,4 +1,6 @@
-# Android 0.6.0 physical acceptance: NOT_RUN
+# Android 0.7.0 physical acceptance: NOT_RUN
+
+This list also covers what 0.6.0 introduced.
 
 Use disposable cards and links under `example.com`. Record phone, Android version,
 card model and what happened.
@@ -14,7 +16,11 @@ card model and what happened.
    is ever written.
 7. Read mode never writes. Open, Copy and Share give the exact link.
 8. Repeat 1 to 3 with NTAG213 and NTAG216; NTAG213 refuses an oversized link.
-9. Turn NFC off and on; rotate; 200% text; TalkBack reads each result aloud.
+9. Write two links to two cards, shuffle them, read each: the face and address
+   match the right label.
+10. Print labels to a real printer at 100%: a label measures 62 by 34 mm. Save as
+    PDF works too, and scanning resumes after the print screen closes.
+11. Turn NFC off and on; rotate; 200% text; TalkBack reads each result aloud.
 
 Store screenshots come from this session, on a real phone, with no card ID shown.
 The sections below are earlier records and refer to earlier versions.
