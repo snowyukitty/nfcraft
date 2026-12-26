@@ -28,16 +28,12 @@ struct StageView: View {
     }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: nil, paused: resting || reduceMotion || frozen != nil)) { timeline in
-            Canvas { context, size in
-                let time = frozen ?? (reduceMotion ? 60 : nil)
-                context.withCGContext { c in
-                    actor.draw(c, size, StageActor.Cue(scene: scene, face: face, slip: slip, progress: progress),
-                               now: timeline.date, fixed: time)
-                }
-            }
-        }
+        Color.clear
         .aspectRatio(StageActor.size.width / StageActor.size.height, contentMode: .fit)
+        .overlay {
+            // The light reaches past the drawing, so the paper under it must too.
+            picture.padding(-StageView.spill).allowsHitTesting(false)
+        }
         .contentShape(Rectangle())
         .onTapGesture {
             actor.replay()
@@ -49,6 +45,24 @@ struct StageView: View {
             guard let length = StageActor.length(scene) else { return }
             try? await Task.sleep(nanoseconds: UInt64(length * 1e9))
             if !Task.isCancelled { resting = true }
+        }
+    }
+}
+
+private extension StageView {
+    static let spill: CGFloat = 90
+
+    var picture: some View {
+        TimelineView(.animation(minimumInterval: nil, paused: resting || reduceMotion || frozen != nil)) { timeline in
+            Canvas { context, size in
+                let time = frozen ?? (reduceMotion ? 60 : nil), spill = StageView.spill
+                context.withCGContext { c in
+                    c.translateBy(x: spill, y: spill)
+                    actor.draw(c, CGSize(width: size.width - 2 * spill, height: size.height - 2 * spill),
+                               StageActor.Cue(scene: scene, face: face, slip: slip, progress: progress),
+                               now: timeline.date, fixed: time)
+                }
+            }
         }
     }
 }

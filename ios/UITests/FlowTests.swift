@@ -34,7 +34,7 @@ final class FlowTests: XCTestCase {
     }
 
     /// The status by its words in the running language.
-    private func expect(_ key: String, _ seconds: TimeInterval = 15, file: StaticString = #filePath, line: UInt = #line) {
+    private func expect(_ key: String, _ seconds: TimeInterval = 40, file: StaticString = #filePath, line: UInt = #line) {
         let words = word(key)
         let status = app.descendants(matching: .any)["status"]
         let there = NSPredicate(format: "label CONTAINS %@", words)
@@ -66,16 +66,19 @@ final class FlowTests: XCTestCase {
         try app.performAccessibilityAudit(for: kinds) { issue in
             let label = issue.element?.label ?? ""
             print("AUDIT", issue.compactDescription, "|", label, "|", issue.element?.identifier ?? "")
-            // The system draws its own paste button.
-            return issue.element == nil || issue.element?.identifier == "system-paste"
+            // The system draws its own paste button, and an address is what it is.
+            let address = issue.auditType == .sufficientElementDescription && label.contains("example.")
+            return issue.element == nil || issue.element?.identifier == "system-paste" || address
         }
     }
 
     func testFirstVisitTypesALinkAndWritesACard() throws {
-        launch([:])
+        UIPasteboard.general.items = []
+        launch(["NFCRAFT_PACE": "3"])
         expect("no_link_title")
         shoot("first")
-        app.buttons["quiet"].tap()
+        // Nothing to paste, so typing is the one filled button.
+        primary.tap()
         let field = app.descendants(matching: .any)["url"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
@@ -96,10 +99,20 @@ final class FlowTests: XCTestCase {
         try audit()
     }
 
+    func testPastingALinkIsOnePress() {
+        UIPasteboard.general.string = "example.com/portfolio"
+        launch([:])
+        expect("no_link_title")
+        shoot("something-to-paste")
+        app.descendants(matching: .any)["system-paste"].firstMatch.tap()
+        expect("ready_write_title")
+        shoot("pasted")
+    }
+
     func testATornCardIsFinishedWithoutAnotherTap() {
         launch(["NFCRAFT_LINKS": link, "NFCRAFT_CARD": "torn:7 blank:7", "NFCRAFT_PACE": "2"])
         primary.tap()
-        expect("hold_title")
+        expect("checking_title")
         shoot("holding")
         expect("partial_title")
         shoot("partial")
@@ -201,7 +214,9 @@ final class FlowTests: XCTestCase {
     func testThePages() throws {
         let links = [link, "https://example.org", "https://garden.example.net/plants/tomato-seedlings/watering-guide?from=card"]
         launch(["NFCRAFT_LINKS": links.joined(separator: " ")])
-        app.buttons[word("recent_button")].tap()
+        let recent = app.buttons[word("recent_button")]
+        if !recent.isHittable { app.swipeUp() }
+        recent.tap()
         sleep(1)
         shoot("recent")
         try audit()

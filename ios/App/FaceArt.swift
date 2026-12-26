@@ -157,14 +157,16 @@ struct LanternString: View {
         let tens = min(faces.count / 10, 5), ones = faces.count % 10
         let slots = tens + ones
         guard slots > 0 else { return }
-        let step = min(33, (width - 33) / CGFloat(slots))
+        // A few hang large; a long evening's work moves closer together.
+        let size: CGFloat = slots <= 6 ? 1.3 : 1
+        let step = min(33 * size, (width - 33) / CGFloat(slots))
         var x = (width - step * CGFloat(slots - 1)) / 2
         for i in 0..<slots {
             let at = x / width, y = 5 + 20 * at * (1 - at)
             // Ten together are only a count; each single one is a card with its own face.
             let ten = i < tens
             let face = ten ? LinkFace.brand : faces[faces.count - ones + i - tens]
-            let wide: CGFloat = ten ? 32 : 26
+            let wide: CGFloat = (ten ? 32 : 26) * size
             FaceArt(face).draw(c, x: x, y: y + wide * 0.42, width: wide, lit: true)
             x += step
         }

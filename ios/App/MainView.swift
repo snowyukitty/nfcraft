@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import NfcraftKit
 
@@ -17,6 +18,7 @@ struct MainView: View {
     /// A page is up, or still on its way down. A question waits for it.
     @State private var covered = false
     @State private var showingDetails = false
+    @StateObject private var clipboard = Clipboard()
 
     private var large: Bool { textSize.isAccessibilitySize }
 
@@ -25,7 +27,9 @@ struct MainView: View {
             ScrollViewReader { scroller in
                 ScrollView {
                     VStack(spacing: 0) {
-                        stage(height: window.size.height).id("top")
+                        // The whole window, so the drawing keeps its size when the dock grows.
+                        stage(height: window.size.height + window.safeAreaInsets.top + window.safeAreaInsets.bottom)
+                            .id("top")
                         panel.padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 20)
                             .frame(maxWidth: 560)
                     }
@@ -84,7 +88,9 @@ struct MainView: View {
     // MARK: Stage
 
     private func stage(height: CGFloat) -> some View {
-        VStack(spacing: 0) {
+        // On a small iPhone the picture gives way to what came of the card.
+        let small = height < 700
+        return VStack(spacing: 0) {
             HStack(spacing: 4) {
                 Text("nfcraft").voice(.bold, 24).foregroundColor(.forest).accessibilityAddTraits(.isHeader)
                 Spacer()
@@ -107,7 +113,8 @@ struct MainView: View {
             .padding(.leading, 20).padding(.trailing, 8)
 
             StageView(scene: bench.scene, face: bench.faceOnStage, slip: bench.slip, progress: fraction)
-                .frame(height: large ? 120 : min(290, max(150, height * 0.33)))
+                .frame(height: large ? 120 : small ? 150 : min(260, height * 0.25))
+                .zIndex(-1)
 
             VStack(spacing: 5) {
                 Text(bench.title).voice(.bold, 30).lineSpacing(-2)
@@ -116,8 +123,8 @@ struct MainView: View {
             .foregroundColor(.ink)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: 480, minHeight: 92, alignment: .top)
-            .padding(.horizontal, 24).padding(.top, 6).padding(.bottom, 30)
+            .frame(maxWidth: 480, minHeight: small ? 0 : 92, alignment: .top)
+            .padding(.horizontal, 24).padding(.top, 6).padding(.bottom, small ? 24 : 30)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("status")
         }
@@ -143,11 +150,6 @@ struct MainView: View {
                     }
                     ShareLink(item: held) { Text(words("share_link")) }
                 }
-            } else if !deciding {
-                row {
-                    PasteLink { paste($0) }
-                    Button { page = .recent } label: { Label(words("recent_button"), systemImage: "clock.arrow.circlepath") }
-                }
             }
             if !bench.proven.isEmpty && !bench.readOnly {
                 VStack(spacing: 2) {
@@ -156,7 +158,15 @@ struct MainView: View {
                         .voice(.bold, 15).foregroundColor(.ink)
                 }
                 .accessibilityElement(children: .combine)
-                .padding(.top, 8)
+                .padding(.top, 4)
+            }
+            if bench.heldLink == nil && !deciding {
+                row {
+                    if clipboard.hasText && bench.scene != .noLink { PasteLink { paste($0) } }
+                    if !bench.recent.entries.isEmpty {
+                        Button { page = .recent } label: { Label(words("recent_button"), systemImage: "clock.arrow.circlepath") }
+                    }
+                }
             }
             if let outcome = bench.outcome, !bench.scene.isHolding, !bench.scene.isSeeking {
                 Button(words("details")) { withAnimation(.easeOut(duration: 0.18)) { showingDetails.toggle() } }
@@ -188,7 +198,7 @@ struct MainView: View {
 
     private var dock: some View {
         VStack(spacing: 8) {
-            if bench.scene == .noLink {
+            if bench.scene == .noLink && clipboard.hasText {
                 PasteLink(filled: true) { paste($0) }
                     .frame(maxWidth: .infinity, minHeight: 56, maxHeight: 56)
             }
@@ -224,7 +234,8 @@ struct MainView: View {
             Step(words: words(key), symbol: "wave.3.right", work: bench.begin)
         }
         switch bench.scene {
-        case .noLink, .noNFC: return nil
+        case .noLink: return clipboard.hasText ? nil : Step(words: words("type_link"), work: { edit() })
+        case .noNFC: return nil
         case .readyWrite, .seekWrite, .waitSame, .checking, .writing, .proving, .weak:
             return card(bench.readOnly ? "read_card" : "write_card")
         case .readyRead, .seekRead:
@@ -243,7 +254,7 @@ struct MainView: View {
 
     private var quiet: Step? {
         switch bench.scene {
-        case .noLink: return Step(words: words("type_link"), work: { edit() })
+        case .noLink where clipboard.hasText: return Step(words: words("type_link"), work: { edit() })
         case .readyRead where bench.newLink: return Step(words: words("read_card"), work: bench.begin)
         case .readLink, .readBlank: return Step(words: words("read_another"), work: bench.begin)
         case .unfamiliar, .hiddenData: return Step(words: words("leave_card"), work: bench.rest)
@@ -341,7 +352,8 @@ private struct LinkTag: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(held != nil)
+        // Not `disabled`, which would fade the very link that was just read.
+        .allowsHitTesting(held == nil)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label + ". " + (shown.isEmpty ? words("link_empty") : shown))
         .accessibilityHint(held == nil ? words("link_edit_action") : "")
@@ -453,6 +465,23 @@ private struct Facts: View {
         }
         return all
     }
+}
+
+/// Whether there is anything to paste. This asks iOS yes or no; it never reads
+/// what was copied, and iOS shows no notice for it.
+final class Clipboard: ObservableObject {
+    @Published private(set) var hasText = false
+    private var watching: Set<AnyCancellable> = []
+
+    init() {
+        look()
+        for name in [UIPasteboard.changedNotification, UIApplication.didBecomeActiveNotification] {
+            NotificationCenter.default.publisher(for: name).receive(on: RunLoop.main)
+                .sink { [weak self] _ in self?.look() }.store(in: &watching)
+        }
+    }
+
+    private func look() { hasText = UIPasteboard.general.hasStrings || UIPasteboard.general.hasURLs }
 }
 
 /// The system's own paste button: iOS hands over the clipboard only when it is

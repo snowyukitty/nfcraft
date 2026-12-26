@@ -1,7 +1,7 @@
-"""Give exported test attachments readable names: pictures.py EXPORTED OUT PREFIX"""
+"""Name and shrink exported test attachments: pictures.py EXPORTED OUT PREFIX (macOS)"""
 import json
 import re
-import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -11,4 +11,5 @@ for test in json.loads((source / "manifest.json").read_text()):
     for item in test["attachments"]:
         kept = re.match(r"(\d\d-[\w-]+?)_\d+_", item["suggestedHumanReadableName"])
         if kept:
-            shutil.copy(source / item["exportedFileName"], out / f"{prefix}-{name}-{kept[1]}.png")
+            subprocess.run(["sips", "-Z", "1400", "-s", "format", "jpeg", source / item["exportedFileName"],
+                            "--out", out / f"{prefix}-{name}-{kept[1]}.jpg"], check=True, stdout=subprocess.DEVNULL)

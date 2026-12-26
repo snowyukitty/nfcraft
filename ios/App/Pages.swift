@@ -34,6 +34,7 @@ struct LinkEditor: View {
     @State var draft: String
     @State private var insisting = false
     @FocusState private var typing: Bool
+    @StateObject private var clipboard = Clipboard()
 
     private var tidy: String { LinkInput.tidy(draft) }
     private var problem: Ndef.LinkProblem? { Ndef.problem(tidy) }
@@ -74,8 +75,10 @@ struct LinkEditor: View {
                     Button(words("done"), action: finish).buttonStyle(PrimaryButton())
                         .accessibilityIdentifier("save")
                     HStack {
-                        PasteLink { text in
-                            draft = LinkInput.tidy(text.trimmingCharacters(in: .whitespacesAndNewlines))
+                        if clipboard.hasText {
+                            PasteLink { text in
+                                draft = LinkInput.tidy(text.trimmingCharacters(in: .whitespacesAndNewlines))
+                            }
                         }
                         Spacer()
                         Button(words("cancel")) { dismiss() }.buttonStyle(QuietButton())
@@ -194,7 +197,8 @@ struct GuidePage: View {
             StageView(scene: scene, face: LinkFace(link: "https://example.com/"), slip: "example.com", frozen: time)
                 .frame(height: 138).frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
-                .background(RoundedRectangle(cornerRadius: 18).fill(Color(scene.ground.color)))
+                .background(Color(scene.ground.color))
+                .clipShape(RoundedRectangle(cornerRadius: 18))
                 .padding(.bottom, 6)
             Text(words("guide_\(number)_title")).voice(.bold, 19).foregroundColor(.ink)
             Text(words("guide_\(number)_body")).voice(.body, 16).foregroundColor(.ink)
