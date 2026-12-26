@@ -82,6 +82,11 @@ final class SimulatedCard: Type2Link {
         set { memory.replaceSubrange(16..<(16 + profile.capacity), with: newValue) }
     }
 
+    /// What the operator grants after seeing exactly this content on this card.
+    var permit: Presentation.Permit {
+        .init(uid: Array(memory[0..<3] + memory[4..<8]), seen: area)
+    }
+
     func connect() async throws {
         connects += 1
         if dead { throw LinkError("Simulated: no card in the field.") }

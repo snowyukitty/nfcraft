@@ -8,19 +8,40 @@
 /// reach it through a `Station`, which allows one presentation at a time.
 public enum Presentation {
 
+    /// Permission to replace the exact unfamiliar content of one exact card.
+    /// Another card, or the same card holding something else, does not match.
+    public struct Permit: Equatable {
+        let uid: [UInt8]
+        let seen: [UInt8]
+
+        init(uid: [UInt8], seen: [UInt8]) {
+            self.uid = uid
+            self.seen = seen
+        }
+
+        func covers(_ cardUID: [UInt8], _ content: [UInt8]) -> Bool {
+            uid == cardUID && seen == content
+        }
+    }
+
     public struct Request: Equatable {
         public let destination: String
         public let inspectOnly: Bool
-        public let allowUnknown: Bool
+        /// The card that started this presentation, as the platform reported it.
+        /// Another card answering is not this presentation.
+        public let uid: [UInt8]?
+        /// Granted by the operator for the card offered in an earlier `Outcome`.
+        public let permit: Permit?
         /// The record from an earlier interrupted write, if the app kept one.
         /// Only a matching record lets a staged card resume without the override.
         public let recovery: RecoveryRecord?
 
-        public init(destination: String, inspectOnly: Bool = false, allowUnknown: Bool = false,
-                    recovery: RecoveryRecord? = nil) {
+        public init(destination: String, inspectOnly: Bool = false, uid: [UInt8]? = nil,
+                    permit: Permit? = nil, recovery: RecoveryRecord? = nil) {
             self.destination = destination
             self.inspectOnly = inspectOnly
-            self.allowUnknown = allowUnknown
+            self.uid = uid
+            self.permit = permit
             self.recovery = recovery
         }
     }
@@ -29,8 +50,8 @@ public enum Presentation {
 
     public enum Verdict: String, Equatable {
         // Nothing was written.
-        case refused, unsupportedCard, unexpectedGeometry, noDestination, framingUnconfirmed
-        case unfamiliarContent, occupiedWriteRegion, inspected, alreadyDone, cardMoved, busy
+        case refused, unsupportedCard, unexpectedGeometry, noDestination, tooLong, framingUnconfirmed
+        case unfamiliarContent, occupiedWriteRegion, otherCard, inspected, alreadyDone, cardMoved, busy
         // Something may have been written.
         case writeInterrupted, notConfirmed, readbackDiffers, identityChanged, failed
         // Verified by full readback and an unchanged identity.
@@ -49,8 +70,44 @@ public enum Presentation {
         case untouched, writing, committed
     }
 
+    /// What the card held before anything was written.
+    public enum Content: Equatable {
+        case link(String), blank, unfamiliar, ourInterruptedWrite
+    }
+
+    /// Told while the card is still held, when it can still change what the
+    /// operator does. Called from the presentation's own task.
+    public struct Watch {
+        public var struggling: () -> Void
+        public var progress: (_ done: Int, _ total: Int) -> Void
+        public var proving: () -> Void
+
+        public init(struggling: @escaping () -> Void = {},
+                    progress: @escaping (Int, Int) -> Void = { _, _ in },
+                    proving: @escaping () -> Void = {}) {
+            self.struggling = struggling
+            self.progress = progress
+            self.proving = proving
+        }
+    }
+
     public struct Outcome: Equatable {
         public let verdict: Verdict
+        public let request: Request
+        /// Nil until the card was identified.
+        public internal(set) var card: Tag21x.Inspection?
+        /// Nil until the card's area was read and understood.
+        public internal(set) var content: Content?
+        /// Bytes this link would need, when it is too long for the card.
+        public internal(set) var needed = 0
+        /// Offered to the operator with unfamiliar content; never granted here.
+        public internal(set) var offer: Permit?
+        /// Contact was lost before anything new was sent, but this may be the
+        /// card an earlier write left incomplete, so it must not be called unchanged.
+        public internal(set) var stillUnfinished = false
+        /// What the link cost; empty when nothing had to be repeated.
+        public internal(set) var effort = ""
+        // English, for the receipt and for diagnosis. A screen has its own words.
         public let headline: String
         public let detail: String
         /// Receipt lines for the operator. Contains the UID; keep it on screen,
@@ -85,8 +142,8 @@ public enum Presentation {
                     _ request: Request,
                     framing choice: FramingChoice = .fixed(.platformHandlesCRC),
                     pause: @escaping (Int) async -> Void = Tag21x.sleep,
-                    onStruggling: (() -> Void)? = nil) async -> Outcome {
-        let run = Run(request)
+                    watch: Watch = Watch()) async -> Outcome {
+        let run = Run(request, watch)
         var card: Tag21x?
         do {
             let framing: Framing
@@ -108,7 +165,7 @@ public enum Presentation {
             run.framing = framing
             let framed: Type2Link = framing == .platformHandlesCRC ? link : FramedLink(link, framing: framing)
             let opened = try await Tag21x.open(framed, pause: pause)
-            opened.onStruggling = onStruggling
+            opened.onStruggling = watch.struggling
             card = opened
             let outcome = try await run.handle(opened)
             await link.disconnect()
@@ -151,6 +208,10 @@ public enum Presentation {
     /// Mutable state for one presentation. Not shared between taps.
     private final class Run {
         let request: Request
+        let watch: Watch
+        var inspection: Tag21x.Inspection?
+        var content: Content?
+        var needed = 0
         var stage = Stage.untouched
         var remember: String?
         var facts: [String] = []
@@ -167,12 +228,18 @@ public enum Presentation {
             request.recovery != nil && request.recovery?.uid == cardUID
         }
 
-        init(_ request: Request) {
+        init(_ request: Request, _ watch: Watch) {
             self.request = request
+            self.watch = watch
         }
 
         func handle(_ card: Tag21x) async throws -> Outcome {
             let before = try await card.inspect()
+            if let expected = request.uid, expected != before.uid {
+                return finish(.cardMoved, "Card moved",
+                              "Another card answered. Nothing was written. Hold one card at a time.", card)
+            }
+            inspection = before
             cardUID = before.uid
             let profile = before.profile
             facts = ["card   " + profile.name, "uid    " + before.uidHex]
@@ -193,9 +260,11 @@ public enum Presentation {
                                   + " Nothing was written.", card)
             }
             let held = Ndef.decodeArea(original)
+            let blank = Ndef.isEmpty(original, profile: profile)
+            content = held.map { .link($0) } ?? (blank ? .blank : .unfamiliar)
 
             if request.inspectOnly {
-                let label = held ?? (Ndef.isEmpty(original, profile: profile) ? "(blank)" : "(content this app does not recognise)")
+                let label = held ?? (blank ? "(blank)" : "(content this app does not recognise)")
                 facts.append("held   " + label)
                 return finish(.inspected, "Inspected",
                               held.map { "This card points at " + $0 } ?? "No recognisable URL record on this card.",
@@ -206,22 +275,34 @@ public enum Presentation {
             let area: [UInt8]
             do {
                 area = try Ndef.encodeArea(target, profile: profile, current: original)
-            } catch let Ndef.EncodeError.invalid(problem), let Ndef.EncodeError.tooLarge(problem) {
+            } catch let Ndef.EncodeError.invalid(problem) {
                 return finish(.noDestination, "No destination", problem, card)
+            } catch let Ndef.EncodeError.tooLarge(problem) {
+                needed = Ndef.areaLength(target, current: original)
+                return finish(.tooLong, "Link too long", problem, card)
+            }
+            // The operator approved replacing one card. A different one, even a
+            // blank one, is not what they were asked to hold.
+            if let permit = request.permit, permit.uid != before.uid {
+                return finish(.otherCard, "Another card",
+                              "This is not the card you agreed to replace. Nothing was written.", card)
             }
             remember = target
 
             // Resume only what this app can attribute to its own recorded
-            // operation on this very card, page by page.
+            // operation on this very card, page by page. A new permission is
+            // about what the operator just saw, so it is judged on its own and
+            // never combined with an older record.
             var resumeFrom: RecoveryRecord?
-            if let record = request.recovery,
+            if request.permit == nil, let record = request.recovery,
                record.matches(uid: before.uid, target: target, current: original) {
                 resumeFrom = record
             }
             let resumable = resumeFrom != nil
             let heldLabel = held
                 ?? (resumable ? "(an interrupted write by this app)"
-                    : Ndef.isEmpty(original, profile: profile) ? "(blank)" : "(content this app does not recognise)")
+                    : blank ? "(blank)" : "(content this app does not recognise)")
+            if resumable { content = .ourInterruptedWrite }
             facts.append("held   " + heldLabel)
 
             if held == target {
@@ -242,16 +323,20 @@ public enum Presentation {
                               "This card already carries the destination. The readback matched.", card)
             }
 
-            if !request.allowUnknown && !resumable {
-                if held == nil && !Ndef.isEmpty(original, profile: profile) {
+            if !resumable && request.permit?.covers(before.uid, original) != true {
+                if held == nil && !blank {
                     return finish(.unfamiliarContent, "Unfamiliar content",
-                                  "This card holds data this app does not recognise. Nothing was written."
-                                      + " Turn on Overwrite unknown if you are sure it is yours.", card)
+                                  "This card holds data this app does not recognise. Nothing was written.", card)
                 }
                 if Ndef.hidesDataUnderEmptyTlv(original, plannedLength: area.count) {
+                    content = .unfamiliar
                     return finish(.occupiedWriteRegion, "Occupied write region",
                                   "The NDEF message is empty but the region to be written holds data."
                                       + " Nothing was written.", card)
+                }
+                if request.permit != nil {
+                    return finish(.otherCard, "Content changed",
+                                  "The card's content changed after it was approved. Nothing was written.", card)
                 }
             }
 
@@ -266,6 +351,7 @@ public enum Presentation {
             pending = resumeFrom?.resumed(from: original)
                 ?? RecoveryRecord(uid: before.uid, original: original, target: target)
             let plan = try Ndef.writePlan(target, current: original, profile: profile)
+            watch.progress(0, plan.count)
             for (i, step) in plan.enumerated() {
                 stage = .writing
                 pending?.attempt(step)
@@ -279,11 +365,13 @@ public enum Presentation {
                 if i == plan.count - 1 {
                     stage = .committed
                 }
+                watch.progress(i + 1, plan.count)
             }
 
             // The write is not the evidence. The readback of the whole
             // advertised area is, with the preserved tail beyond what was
             // written and an unchanged identity and configuration.
+            watch.proving()
             let observed = try await card.readArea()
             var expected = original
             expected.replaceSubrange(0..<area.count, with: area)
@@ -346,8 +434,19 @@ public enum Presentation {
             } else {
                 recovery = request.recovery
             }
-            return Outcome(verdict: verdict, headline: headline, detail: detail, receipt: lines,
-                           stage: stage, rememberDestination: remember, framing: framing, recovery: recovery)
+            var outcome = Outcome(verdict: verdict, request: request, headline: headline, detail: detail,
+                                  receipt: lines, stage: stage, rememberDestination: remember,
+                                  framing: framing, recovery: recovery)
+            outcome.card = inspection
+            outcome.content = content
+            outcome.needed = needed
+            outcome.effort = card?.effort ?? ""
+            if verdict == .unfamiliarContent || verdict == .occupiedWriteRegion, let uid = cardUID, let read {
+                outcome.offer = Permit(uid: uid, seen: read)
+            }
+            outcome.stillUnfinished = stage == .untouched && (verdict == .cardMoved || verdict == .failed)
+                && request.recovery != nil && (cardUID == nil || recordIsForThisCard)
+            return outcome
         }
     }
 }
@@ -369,14 +468,14 @@ public final class Station {
 
     public func present(_ request: Presentation.Request,
                         pause: @escaping (Int) async -> Void = Tag21x.sleep,
-                        onStruggling: (() -> Void)? = nil) async -> Presentation.Outcome {
+                        watch: Presentation.Watch = .init()) async -> Presentation.Outcome {
         guard await gate.acquire() else {
-            return Presentation.Outcome(verdict: .busy, headline: "Busy",
+            return Presentation.Outcome(verdict: .busy, request: request, headline: "Busy",
                                         detail: "Another card operation is still running. Nothing was sent.",
                                         receipt: [], stage: .untouched, rememberDestination: nil,
                                         framing: nil, recovery: request.recovery)
         }
-        let outcome = await Presentation.run(link, request, framing: choice, pause: pause, onStruggling: onStruggling)
+        let outcome = await Presentation.run(link, request, framing: choice, pause: pause, watch: watch)
         // Only the unambiguous probe result is kept for later taps.
         if case .probe = choice, let found = outcome.framing, !found.appendsCRC {
             choice = .fixed(found)

@@ -28,35 +28,59 @@ public enum Ndef {
         case tooLarge(String)
     }
 
+    /// What is wrong with a link. A screen has its own words for each; `text`
+    /// is the English wording shared with the Python and Android writers.
+    public enum LinkProblem: Equatable, CaseIterable {
+        case empty, notASCII, tooLong, backslash, notHTTPS, fragment, login, port, host
+
+        public var text: String {
+            switch self {
+            case .empty: return "Enter an HTTPS destination."
+            case .notASCII: return "Use an ASCII HTTPS URL; encode Unicode with IDNA or percent escapes."
+            case .tooLong: return "URL is too long (maximum \(maxURLBytes) bytes)."
+            case .backslash: return "URL contains a backslash."
+            case .notHTTPS: return "An HTTPS URL is required."
+            case .fragment: return "An HTTPS URL without a fragment is required."
+            case .login: return "An HTTPS URL without credentials is required."
+            case .port: return "Malformed port."
+            case .host: return "Use a valid ASCII DNS hostname."
+            }
+        }
+    }
+
     /// Returns a human-readable problem, or nil when the URL is acceptable.
+    public static func validate(_ url: String) -> String? {
+        problem(url)?.text
+    }
+
     /// Mirrors `validate_https()` without the production-domain checks, which
     /// belong to the desktop provisioning flow rather than a rewrite tool.
-    public static func validate(_ url: String) -> String? {
+    public static func problem(_ url: String) -> LinkProblem? {
         if url.isEmpty {
-            return "Enter an HTTPS destination."
+            return .empty
         }
         if url.unicodeScalars.contains(where: { $0.value < 33 || $0.value >= 127 }) {
-            return "Use an ASCII HTTPS URL; encode Unicode with IDNA or percent escapes."
+            return .notASCII
         }
         // ASCII from here on, so scalars, UTF-8 bytes and characters coincide.
         let bytes = Array(url.utf8)
         if bytes.count > maxURLBytes {
-            return "URL is too long (maximum \(maxURLBytes) bytes)."
+            return .tooLong
         }
         if bytes.contains(UInt8(ascii: "\\")) {
-            return "URL contains a backslash."
+            return .backslash
         }
         if !url.hasPrefix("https://") {
-            return "An HTTPS URL is required."
+            return .notHTTPS
         }
         if bytes.contains(UInt8(ascii: "#")) {
-            return "An HTTPS URL without a fragment is required."
+            return .fragment
         }
         let rest = bytes[8...]
         let cut = rest.firstIndex { $0 == UInt8(ascii: "/") || $0 == UInt8(ascii: "?") } ?? rest.endIndex
         let authority = Array(rest[rest.startIndex..<cut])
         if authority.contains(UInt8(ascii: "@")) {
-            return "An HTTPS URL without credentials is required."
+            return .login
         }
         var host = authority
         if let colon = authority.lastIndex(of: UInt8(ascii: ":")) {
@@ -68,17 +92,17 @@ public enum Ndef {
             if !port.isEmpty {
                 guard port.allSatisfy({ $0 >= UInt8(ascii: "0") && $0 <= UInt8(ascii: "9") }),
                       port.reduce(0, { min($0 * 10 + Int($1 - UInt8(ascii: "0")), 65_536) }) <= 65_535 else {
-                    return "Malformed port."
+                    return .port
                 }
             }
         }
         host = host.map { $0 >= UInt8(ascii: "A") && $0 <= UInt8(ascii: "Z") ? $0 + 32 : $0 }
         if host.isEmpty || host.count > 253 {
-            return "Use a valid ASCII DNS hostname."
+            return .host
         }
         for label in host.split(separator: UInt8(ascii: "."), omittingEmptySubsequences: false)
         where !isDnsLabel(Array(label)) {
-            return "Use a valid ASCII DNS hostname."
+            return .host
         }
         return nil
     }
@@ -128,6 +152,16 @@ public enum Ndef {
                 + " \(profile.capacity). Use a shorter link.")
         }
         return area
+    }
+
+    /// Bytes a valid link needs on a card laid out like `current`, whole pages.
+    public static func areaLength(_ url: String, current: [UInt8]) -> Int {
+        (messageOffset(current) + uriRecord(url).count + 3 + 3) / 4 * 4
+    }
+
+    /// Whether a valid link fits a factory card of this type.
+    public static func fits(_ url: String, _ profile: TagProfile) -> Bool {
+        areaLength(url, current: profile == .ntag213 ? lockTLV + [0, 0, 0] : []) <= profile.capacity
     }
 
     /// Where the NDEF message TLV starts: after the factory Lock Control TLV

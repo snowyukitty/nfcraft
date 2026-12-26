@@ -6,10 +6,10 @@ final class ProfileTests: XCTestCase {
     private let link = "https://example.com/portfolio"
     private let other = "https://example.org/another-place-entirely"
 
-    private func present(_ card: SimulatedCard, _ url: String, allowUnknown: Bool = false,
+    private func present(_ card: SimulatedCard, _ url: String, replacing: Bool = false,
                          recovery: Presentation.RecoveryRecord? = nil,
                          framing: Presentation.FramingChoice = .probe) async -> Presentation.Outcome {
-        await Presentation.run(card, .init(destination: url, allowUnknown: allowUnknown, recovery: recovery),
+        await Presentation.run(card, .init(destination: url, permit: replacing ? card.permit : nil, recovery: recovery),
                                framing: framing, pause: noPause)
     }
 
@@ -83,7 +83,8 @@ final class ProfileTests: XCTestCase {
         XCTAssertEqual(fits.writtenPages.max(), 0x27)
         let full = SimulatedCard(.ntag213)
         let refused = await present(full, url(140))
-        XCTAssertEqual(refused.verdict, .noDestination)
+        XCTAssertEqual(refused.verdict, .tooLong)
+        XCTAssertEqual(refused.needed, 148)
         XCTAssertEqual(full.writeCommands, 0)
         for profile in [TagProfile.ntag215, .ntag216] {
             let outcome = await present(SimulatedCard(profile), url(200))
@@ -138,7 +139,7 @@ final class ProfileTests: XCTestCase {
             for (i, change) in changes.enumerated() {
                 let card = SimulatedCard(profile)
                 change(card)
-                let outcome = await present(card, link, allowUnknown: true)
+                let outcome = await present(card, link, replacing: true)
                 XCTAssertEqual(outcome.verdict, .refused, "\(profile.name) case \(i)")
                 XCTAssertEqual(card.writeCommands, 0)
             }
@@ -180,7 +181,7 @@ final class ProfileTests: XCTestCase {
             card.area = [UInt8](repeating: 0x5A, count: profile.capacity)
             card.nakWrites = 0x00
             card.nakBudget = .max
-            let refused = await present(card, link, allowUnknown: true)
+            let refused = await present(card, link, replacing: true)
             XCTAssertEqual(refused.verdict, .writeInterrupted)
             XCTAssertNil(refused.recovery, "nothing changed, so there is nothing to finish")
             card.nakWrites = nil
@@ -199,7 +200,7 @@ final class ProfileTests: XCTestCase {
             card.loseWrites = 1
             card.nakWrites = 0x00
             card.nakBudget = .max
-            let refused = await present(card, link, allowUnknown: true)
+            let refused = await present(card, link, replacing: true)
             XCTAssertEqual(refused.verdict, .writeInterrupted)
             XCTAssertEqual(card.writeCommands, 2)
             XCTAssertNil(refused.recovery, profile.name)

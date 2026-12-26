@@ -65,7 +65,7 @@ final class PresentationTests: XCTestCase {
         XCTAssertEqual(outcome.verdict, .unfamiliarContent)
         XCTAssertEqual(card.writeCommands, 0)
 
-        outcome = await present(card, .init(destination: url, allowUnknown: true))
+        outcome = await present(card, .init(destination: url, permit: outcome.offer))
         XCTAssertEqual(outcome.verdict, .written)
         XCTAssertEqual(Ndef.decodeArea(card.area), url)
     }
@@ -346,7 +346,7 @@ final class PresentationTests: XCTestCase {
         let card = SimulatedCard()
         card.dropEvery = 5
         var told = 0
-        let outcome = await Presentation.run(card, .init(destination: url), pause: noPause, onStruggling: { told += 1 })
+        let outcome = await Presentation.run(card, .init(destination: url), pause: noPause, watch: .init(struggling: { told += 1 }))
         XCTAssertEqual(outcome.verdict, .written)
         XCTAssertEqual(told, 1)
         XCTAssertTrue(outcome.receipt.last?.hasPrefix("link   ") ?? false)
