@@ -191,6 +191,41 @@ final class ProfileTests: XCTestCase {
         }
     }
 
+    /// The first WRITE vanishes, the page reads back unchanged, and the retry is refused.
+    func testALostThenRefusedPageLeavesNoPermissionBehind() async {
+        for profile in TagProfile.all {
+            let card = SimulatedCard(profile)
+            card.area = [UInt8](repeating: 0x5A, count: profile.capacity)
+            card.loseWrites = 1
+            card.nakWrites = 0x00
+            card.nakBudget = .max
+            let refused = await present(card, link, allowUnknown: true)
+            XCTAssertEqual(refused.verdict, .writeInterrupted)
+            XCTAssertEqual(card.writeCommands, 2)
+            XCTAssertNil(refused.recovery, profile.name)
+        }
+    }
+
+    /// Going back to the link a card still holds is not damage.
+    func testARecordForAnotherLinkDoesNotCondemnTheCard() async {
+        for profile in TagProfile.all {
+            let card = SimulatedCard(profile)
+            _ = await present(card, link)
+            let intact = card.area
+            card.loseWrites = 1
+            card.leaveAtExchange = card.exchanges + 1 + 3 + (profile.capacity + 63) / 64 + 1
+            let lost = await present(card, other)
+            XCTAssertEqual(lost.verdict, .writeInterrupted, profile.name)
+            XCTAssertEqual(lost.recovery?.target, other)
+            XCTAssertEqual(card.area, intact)
+            card.dead = false
+            card.leaveAtExchange = nil
+            let back = await present(card, link, recovery: lost.recovery)
+            XCTAssertEqual(back.verdict, .alreadyDone, profile.name)
+            XCTAssertNil(back.recovery)
+        }
+    }
+
     /// The link decodes, but a byte far behind it was damaged on the way.
     func testADamagedTailIsNotCalledDone() async throws {
         for profile in TagProfile.all {

@@ -226,7 +226,8 @@ public enum Presentation {
 
             if held == target {
                 // Shown as proven, so it is held to the same proof as a write.
-                if recordIsForThisCard, let record = request.recovery, original != (try record.completed(profile)) {
+                if recordIsForThisCard, let record = request.recovery, record.target == target,
+                   original != (try record.completed(profile)) {
                     return finish(.readbackDiffers, "Readback differs",
                                   "The link reads back, but other bytes changed during the earlier write."
                                       + " Set this card aside.", card)

@@ -388,7 +388,10 @@ public final class Tag21x {
         guard echo.count == 16 else {
             throw LinkError("READ of page \(Tag21x.hexPage(page)) returned \(echo.count) bytes, not 16.")
         }
-        return Array(echo[0..<4]) == data
+        let holds = Array(echo[0..<4]) == data
+        // A clear look at the page settles what an earlier lost answer meant.
+        if !holds { writeInDoubt = false }
+        return holds
     }
 
     /// READ returns four consecutive pages: 16 bytes.
