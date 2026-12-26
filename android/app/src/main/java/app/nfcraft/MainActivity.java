@@ -1158,8 +1158,8 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
         next.setOnClickListener(v -> {
             List<String> chosen = new ArrayList<>();
             for (int i = 0; i < entries.size(); i++) if (list.isItemChecked(i)) chosen.add(entries.get(i));
-            print(chosen);
-            dialog.dismiss();
+            // Without a print screen the list stays, and with it the pause in scanning.
+            if (print(chosen)) dialog.dismiss();
         });
     }
 
@@ -1168,8 +1168,8 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
      * the phone must not be written in between, so scanning stays shut until the
      * print screen has come and gone.
      */
-    void print(List<String> chosen) {
-        if (printing || !scanGate.beginModal()) return;
+    boolean print(List<String> chosen) {
+        if (printing || !scanGate.beginModal()) return false;
         printing = true;
         PrintManager printer = (PrintManager) getSystemService(PRINT_SERVICE);
         PrintJob job = null;
@@ -1178,9 +1178,10 @@ public final class MainActivity extends Activity implements NfcAdapter.ReaderCal
         } catch (RuntimeException e) {
             job = null;
         }
-        if (job != null) return;
+        if (job != null) return true;
         endPrinting();
         toast(R.string.labels_unavailable);
+        return false;
     }
 
     private void endPrinting() {

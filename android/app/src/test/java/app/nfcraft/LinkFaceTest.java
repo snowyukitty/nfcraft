@@ -142,7 +142,7 @@ public class LinkFaceTest {
                 AlertDialog list = ShadowAlertDialog.getLatestAlertDialog();
                 list.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
                 shadowOf(Looper.getMainLooper()).idle();
-                assertFalse(list.isShowing());
+                assertEquals(works, !list.isShowing());
                 if (works) {
                     assertNull("nothing is written while the print screen opens", c.get().admit(card));
                     c.pause();
@@ -151,6 +151,9 @@ public class LinkFaceTest {
                 } else {
                     assertEquals(c.get().getString(R.string.labels_unavailable),
                             org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
+                    assertNull("a failed print is not a wish to write", c.get().admit(card));
+                    list.cancel();
+                    shadowOf(Looper.getMainLooper()).idle();
                 }
                 assertNotNull("scanning comes back", c.get().admit(card));
                 c.get().release();
