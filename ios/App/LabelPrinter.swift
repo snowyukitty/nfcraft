@@ -45,6 +45,9 @@ final class LabelPrinter: UIPrintPageRenderer {
 
     /// Draws one page in points, so a label has its real size on any paper.
     static func draw(_ c: CGContext, _ area: CGRect, _ links: [String], page: Int) {
+        // Text goes to UIKit's current context, which is not always this one.
+        UIGraphicsPushContext(c)
+        defer { UIGraphicsPopContext() }
         let columns = Labels.columns(area.width), rows = Labels.rows(area.height), perPage = columns * rows
         guard perPage > 0 else {
             NSAttributedString(string: words("labels_paper"), attributes: [.font: Look.font(.bold, 9)])

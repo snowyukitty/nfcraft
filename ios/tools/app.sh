@@ -4,7 +4,8 @@
 #
 #   ios/tools/app.sh device   compile for a real iPhone, unsigned
 #   ios/tools/app.sh walk     build once, then every visit in the Simulator:
-#                             three languages, large text, a small iPhone
+#                             three languages, large text, a small iPhone.
+#                             Names pick some: walk en ja zh large small
 #
 # Each walk writes to its own new folder under ios/build. The pictures show the
 # screens with a pretend card, so they are engineering evidence and never store
@@ -56,9 +57,12 @@ walk)
     quietly "$out/build.log" xcodebuild "${common[@]}" -destination "id=$big" build-for-testing
     export TEST_RUNNER_NFCRAFT_WORDS="$PWD/App"
     failed=0
+    shift
+    wanted=" ${*:-en ja zh large small} "
     walk() { # name, simulator, language, text size or "", then xcodebuild arguments
         local name="$1" device="$2" language="$3" text="$4"
         shift 4
+        [[ "$wanted" == *" $name "* ]] || return 0
         echo "== $name"
         export TEST_RUNNER_NFCRAFT_LANGUAGE="$language"
         if [ -n "$text" ]; then export TEST_RUNNER_NFCRAFT_TEXT="$text"; else unset TEST_RUNNER_NFCRAFT_TEXT; fi
@@ -77,7 +81,7 @@ walk)
     exit "$failed"
     ;;
 *)
-    echo "usage: ios/tools/app.sh device|walk" >&2
+    echo "usage: ios/tools/app.sh device|walk [name...]" >&2
     exit 2
     ;;
 esac
