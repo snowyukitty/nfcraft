@@ -29,7 +29,8 @@ full. Round 1: 1 blocker, 2 high. Round 2: 1 blocker, 1 high, both rarer cases o
 the same two. Round 3: approved.
 
 After that approval only these changed: longer waits in the UI tests, a coloured
-strip under the clock while scrolling, and documents.
+strip under the clock while scrolling, messages that stay six seconds instead of
+three and a half, and documents.
 
 ## Evidence
 

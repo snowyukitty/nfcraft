@@ -115,7 +115,8 @@ final class FlowTests: XCTestCase {
         expect("seek_write_title")
         shoot("seeking")
         expect("written_title")
-        sleep(3)
+        waitUntilReady()
+        sleep(2)
         shoot("written")
         try audit()
     }

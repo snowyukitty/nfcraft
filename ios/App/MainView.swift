@@ -316,9 +316,10 @@ struct MainView: View {
                 .background(RoundedRectangle(cornerRadius: 16).fill(Color.ink))
                 .padding(.horizontal, 24).padding(.bottom, 170)
                 .transition(.opacity)
+                .onTapGesture { bench.toast = nil }
                 .task(id: text) {
                     UIAccessibility.post(notification: .announcement, argument: text)
-                    try? await Task.sleep(nanoseconds: 3_500_000_000)
+                    try? await Task.sleep(nanoseconds: 6_000_000_000)
                     if !Task.isCancelled { bench.toast = nil }
                 }
         }
