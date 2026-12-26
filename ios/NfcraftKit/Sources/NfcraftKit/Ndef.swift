@@ -103,8 +103,8 @@ public enum Ndef {
     }
 
     /// The exact bytes the NDEF area should hold, padded to whole pages, in
-    /// the layout `current` already uses. Without `current` this is the plain
-    /// layout of `encode_area()` in the Python reference.
+    /// the layout `current` already uses. Without `current` this is the factory
+    /// layout of the profile; for NTAG215 that is `encode_area()` in Python.
     ///
     /// Unlike the Java port, an invalid URL is refused here rather than left
     /// to the caller.
@@ -117,7 +117,8 @@ public enum Ndef {
         if record.count >= 255 {
             throw EncodeError.tooLarge("Only short NDEF TLVs are supported.")
         }
-        var area = messageOffset(current ?? []) == 0 ? [] : lockTLV
+        let keepsLockTLV = current.map { messageOffset($0) != 0 } ?? (profile == .ntag213)
+        var area = keepsLockTLV ? lockTLV : []
         area += [0x03, UInt8(record.count)] + record + [0xFE]
         while area.count % 4 != 0 {
             area.append(0)
@@ -189,28 +190,6 @@ public enum Ndef {
         return area[3..<end].contains { $0 != 0 }
     }
 
-    /// Port of `recovery_matches()` in `nfcraft/ndef.py`: true only when
-    /// every page of the planned region holds either its recorded original
-    /// bytes, its target bytes, or (commit page only) the staged header, and
-    /// everything beyond the region is exactly the recorded original. Torn or
-    /// foreign pages fail. Unlike the Java port, the staged header alone is
-    /// never enough: it is the same `03 00 D1 01` for every destination.
-    public static func recoveryMatches(current: [UInt8], original: [UInt8], target: [UInt8],
-                                       profile: TagProfile = .ntag215) -> Bool {
-        guard current.count == profile.capacity, original.count == profile.capacity,
-              target.count >= 8, target.count <= profile.capacity else { return false }
-        let commit = commitOffset(target)
-        let staged = stagedPage(target)
-        for i in stride(from: 0, to: target.count, by: 4) {
-            let page = Array(current[i..<(i + 4)])
-            if page != Array(original[i..<(i + 4)]) && page != Array(target[i..<(i + 4)])
-                && !(i == commit && page == staged) {
-                return false
-            }
-        }
-        return current[target.count...] == original[target.count...]
-    }
-
     /// Expose an empty message first; make the message length visible only
     /// after the body is in place. This reduces partially advertised records.
     /// It does NOT make EEPROM writes atomic.
@@ -219,10 +198,24 @@ public enum Ndef {
     /// kept and always last; the staged step is dropped only when the card
     /// already advertises a zero-length message, so no length is ever visible
     /// while the body is in flight.
-    public static func writePlan(_ url: String, current: [UInt8]? = nil,
-                                 profile: TagProfile = .ntag215) throws -> [Step] {
-        let known = current.flatMap { $0.count == profile.capacity ? $0 : nil }
-        let target = try encodeArea(url, profile: profile, current: known)
+    ///
+    /// The complete current area is required: a plan made without it could
+    /// overwrite an NTAG213's Lock Control TLV.
+    public static func writePlan(_ url: String, current: [UInt8],
+                                 profile: TagProfile) throws -> [Step] {
+        guard current.count == profile.capacity else {
+            throw EncodeError.invalid("The complete current area of the card is required.")
+        }
+        return steps(try encodeArea(url, profile: profile, current: current), leavingOut: current)
+    }
+
+    /// Every step on an NTAG215 that holds nothing yet, for the comparison
+    /// with `write_plan()` in the Python reference.
+    public static func referencePlan(_ url: String) throws -> [Step] {
+        steps(try encodeArea(url), leavingOut: nil)
+    }
+
+    private static func steps(_ target: [UInt8], leavingOut known: [UInt8]?) -> [Step] {
         let commit = commitOffset(target)
         var steps = [Step(page: firstPage + commit / 4, data: stagedPage(target))]
         for i in stride(from: 0, to: target.count, by: 4) where i != commit {

@@ -30,7 +30,7 @@ final class LinkTests: XCTestCase {
         _ = try await tag.inspect()
         let area = try await tag.readArea()
         XCTAssertEqual(area.count, TagProfile.ntag215.capacity)
-        for step in try Ndef.writePlan("https://tgs.best") {
+        for step in try Ndef.referencePlan("https://tgs.best") {
             try await tag.writePage(step.page, step.data)
         }
         let after = try await tag.readArea()

@@ -101,6 +101,8 @@ public final class Tag21x {
     public private(set) var retries: Int
     public private(set) var reconnects = 0
     public private(set) var readPath = ""
+    /// After a failed `writePage`: whether the page may hold the new bytes.
+    public private(set) var writeInDoubt = false
 
     /// Told once, the moment the link starts needing help, so the screen can
     /// ask the operator to hold still while it still matters.
@@ -296,6 +298,7 @@ public final class Tag21x {
         guard (baseline?.profile ?? .ntag216).isSafePage(page, data) else {
             throw FenceViolation(page: page, length: data.count)
         }
+        writeInDoubt = false
         if identityLost { throw IdentityLost() }
         guard let baseline, baseline.unsafe == nil else { throw NotInspected(operation: "write") }
         let command: [UInt8] = [0xA2, UInt8(page)] + data
@@ -322,12 +325,19 @@ public final class Tag21x {
             }
             do {
                 try await proveIdentity()
+                let earlier = writeInDoubt
+                writeInDoubt = true
                 let response = try await link.transceive(command)
-                if let first = response.first {
-                    let answer = first & 0x0F
+                if let answer = response.first {
+                    guard response.count == 1, answer <= 0x0F else {
+                        throw Rejected(description: "Unexplained WRITE response; refusing to assume an ACK.")
+                    }
                     if answer == 0x0A {
                         return
                     }
+                    // NAK 5 is a failed EEPROM write, which may have changed the
+                    // page. Any other refusal comes before the memory.
+                    writeInDoubt = earlier || answer == 0x05
                     if answer != 0x01 && answer != 0x05 {
                         throw Rejected(description: "The card refused the write to page \(Tag21x.hexPage(page)) (NAK \(answer)).")
                     }

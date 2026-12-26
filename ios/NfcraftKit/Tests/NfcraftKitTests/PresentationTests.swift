@@ -122,7 +122,7 @@ final class PresentationTests: XCTestCase {
         outcome = await present(card, .init(destination: url, recovery: record))
         XCTAssertEqual(outcome.verdict, .finished)
         XCTAssertEqual(Ndef.decodeArea(card.area), url)
-        XCTAssertLessThan(card.writeCommands - before, try! Ndef.writePlan(url).count,
+        XCTAssertLessThan(card.writeCommands - before, try! Ndef.referencePlan(url).count,
                           "pages that already took are not sent again")
         XCTAssertTrue(outcome.receipt.contains("before (an interrupted write by this app)"))
         XCTAssertNil(outcome.recovery, "a verified card needs no recovery record")
@@ -201,7 +201,7 @@ final class PresentationTests: XCTestCase {
 
     func testLossAfterCommitIsNotConfirmedRatherThanWritten() async throws {
         let card = SimulatedCard()
-        card.leaveAfterAcks = try Ndef.writePlan(url).count
+        card.leaveAfterAcks = try Ndef.referencePlan(url).count
         let outcome = await present(card, .init(destination: url))
         XCTAssertEqual(outcome.verdict, .notConfirmed)
         XCTAssertEqual(outcome.stage, .committed)
@@ -278,7 +278,7 @@ final class PresentationTests: XCTestCase {
         // the reconnect; then A comes back. Without an identity check on
         // reconnect, B's area and A's identity could combine into "written".
         let a = SimulatedCard()
-        a.leaveAfterAcks = try Ndef.writePlan(url).count
+        a.leaveAfterAcks = try Ndef.referencePlan(url).count
         let b = SimulatedCard()
         b.memory[1] = 0x99
         // B already holds exactly what A should hold after the write.
@@ -319,14 +319,14 @@ final class PresentationTests: XCTestCase {
         XCTAssertEqual(outcome.verdict, .identityChanged)
         XCTAssertEqual(outcome.stage, .committed)
         XCTAssertFalse(outcome.verdict.isVerifiedWrite)
-        XCTAssertNil(outcome.recovery, "a card set aside is not resumed automatically")
+        XCTAssertEqual(outcome.recovery?.distrusted, true, "a card set aside is not resumed automatically")
     }
 
     func testLostAnswerToTheCommitWriteIsStillAnInterruptedWrite() async throws {
         // The commit landed but its answer did not: the app cannot know it
         // landed, so it must not claim the message is committed.
         let card = SimulatedCard()
-        card.leaveAfterWrites = try Ndef.writePlan(url).count
+        card.leaveAfterWrites = try Ndef.referencePlan(url).count
         let outcome = await present(card, .init(destination: url))
         XCTAssertEqual(outcome.verdict, .writeInterrupted)
         XCTAssertFalse(outcome.verdict.isVerifiedWrite)

@@ -21,6 +21,8 @@ final class SimulatedCard: Type2Link {
     var swallowAcks = false
     var ignoreWrites = false
     var refuseFastRead = false
+    /// Answer WRITE with these bytes and change nothing.
+    var oddWriteAnswer: [UInt8]?
     var dead = false
     var nakWrites: UInt8?
     var nakBudget = 0
@@ -156,6 +158,7 @@ final class SimulatedCard: Type2Link {
             }
             writeCommands += 1
             log.append("WRITE \(page)")
+            if let oddWriteAnswer { return oddWriteAnswer }
             if let nak = nakWrites, nakBudget > 0 {
                 nakBudget -= 1
                 return [nak]

@@ -25,24 +25,7 @@ public enum Presentation {
         }
     }
 
-    /// What this app needs to recognise its own interrupted write: the card,
-    /// the user area as it was before the first page was sent, and the
-    /// destination being written. The staged header `03 00 D1 01` alone is the
-    /// same for every destination, so it proves nothing by itself.
-    ///
-    /// Contains the UID and the card's previous content: keep it on the
-    /// device, out of logs, backups of shared data and analytics.
-    public struct RecoveryRecord: Equatable {
-        public let uid: [UInt8]
-        public let original: [UInt8]
-        public let target: String
-
-        public init(uid: [UInt8], original: [UInt8], target: String) {
-            self.uid = uid
-            self.original = original
-            self.target = target
-        }
-    }
+    public typealias RecoveryRecord = NfcraftKit.RecoveryRecord
 
     public enum Verdict: String, Equatable {
         // Nothing was written.
@@ -136,7 +119,6 @@ public enum Presentation {
                 // The card answered GET_VERSION correctly before the write and
                 // differently after it. That is an identity change on a card
                 // that has been written to, not a card that was never touched.
-                run.pending = nil
                 return run.finish(.identityChanged, "Identity changed",
                                   "GET_VERSION changed after pages were written. Set this card aside.", card)
             }
@@ -178,6 +160,12 @@ public enum Presentation {
         /// next tap finish it.
         var pending: RecoveryRecord?
         var verified = false
+        var cardUID: [UInt8]?
+        var read: [UInt8]?
+
+        var recordIsForThisCard: Bool {
+            request.recovery != nil && request.recovery?.uid == cardUID
+        }
 
         init(_ request: Request) {
             self.request = request
@@ -185,13 +173,20 @@ public enum Presentation {
 
         func handle(_ card: Tag21x) async throws -> Outcome {
             let before = try await card.inspect()
+            cardUID = before.uid
             let profile = before.profile
             facts = ["card   " + profile.name, "uid    " + before.uidHex]
             if let problem = before.unsafe {
                 return finish(.refused, "Refused", problem, card)
             }
 
+            if recordIsForThisCard, let record = request.recovery, record.distrusted, !request.inspectOnly {
+                return finish(.readbackDiffers, "Failed an earlier check",
+                              "This card failed its check earlier. Nothing was written now. Set it aside.", card)
+            }
+
             let original = try await card.readArea()
+            read = original
             if original.count != profile.capacity {
                 return finish(.unexpectedGeometry, "Unexpected geometry",
                               "Read \(original.count) bytes where \(profile.capacity) were expected."
@@ -219,18 +214,28 @@ public enum Presentation {
             // Resume only what this app can attribute to its own recorded
             // operation on this very card, page by page.
             var resumeFrom: RecoveryRecord?
-            if let record = request.recovery, record.uid == before.uid, record.target == target,
-               Ndef.recoveryMatches(current: original, original: record.original, target: area,
-                                    profile: profile) {
+            if let record = request.recovery,
+               record.matches(uid: before.uid, target: target, current: original) {
                 resumeFrom = record
             }
-            let resumable = resumeFrom != nil && held != target
+            let resumable = resumeFrom != nil
             let heldLabel = held
                 ?? (resumable ? "(an interrupted write by this app)"
                     : Ndef.isEmpty(original, profile: profile) ? "(blank)" : "(content this app does not recognise)")
             facts.append("held   " + heldLabel)
 
             if held == target {
+                // Shown as proven, so it is held to the same proof as a write.
+                if recordIsForThisCard, let record = request.recovery, original != (try record.completed(profile)) {
+                    return finish(.readbackDiffers, "Readback differs",
+                                  "The link reads back, but other bytes changed during the earlier write."
+                                      + " Set this card aside.", card)
+                }
+                if try await card.inspect() != before {
+                    return finish(.identityChanged, "Identity changed",
+                                  "Tag identity or protected configuration changed while reading."
+                                      + " Set this card aside.", card)
+                }
                 verified = true
                 return finish(.alreadyDone, "Already done",
                               "This card already carries the destination. The readback matched.", card)
@@ -257,11 +262,19 @@ public enum Presentation {
 
             // The record keeps the area from before the *first* attempt, so a
             // card torn twice still resolves against its real previous content.
-            pending = RecoveryRecord(uid: before.uid, original: resumeFrom?.original ?? original, target: target)
+            pending = resumeFrom?.resumed(from: original)
+                ?? RecoveryRecord(uid: before.uid, original: original, target: target)
             let plan = try Ndef.writePlan(target, current: original, profile: profile)
             for (i, step) in plan.enumerated() {
                 stage = .writing
-                try await card.writePage(step.page, step.data)
+                pending?.attempt(step)
+                do {
+                    try await card.writePage(step.page, step.data)
+                } catch {
+                    if !card.writeInDoubt { pending?.refused() }
+                    throw error
+                }
+                pending?.landed()
                 if i == plan.count - 1 {
                     stage = .committed
                 }
@@ -274,14 +287,12 @@ public enum Presentation {
             var expected = original
             expected.replaceSubrange(0..<area.count, with: area)
             if observed != expected {
-                pending = nil
                 return finish(.readbackDiffers, "Readback differs",
                               "The full user-area readback does not match the intended write and the"
                                   + " preserved tail. Set this card aside.", card)
             }
             let after = try await card.inspect()
             if after != before {
-                pending = nil
                 return finish(.identityChanged, "Identity changed",
                               "Tag identity or protected configuration changed during the write."
                                   + " Set this card aside.", card)
@@ -321,10 +332,16 @@ public enum Presentation {
                 lines.append("link   " + card.effort + (card.readPath.isEmpty ? "" : " · " + card.readPath))
             }
             let recovery: RecoveryRecord?
-            if verified {
-                recovery = nil
+            if verdict == .readbackDiffers || verdict == .identityChanged {
+                // Forgetting a failed proof would let the next tap call it done.
+                let failed = pending ?? (recordIsForThisCard ? request.recovery : nil)
+                    ?? cardUID.map { RecoveryRecord(uid: $0, original: read ?? [], target: request.destination) }
+                recovery = failed?.distrust()
+            } else if verified {
+                // Finishing one card says nothing about another left unfinished.
+                recovery = recordIsForThisCard ? nil : request.recovery
             } else if stage != .untouched {
-                recovery = pending
+                recovery = pending?.changedNothing == true ? nil : pending
             } else {
                 recovery = request.recovery
             }

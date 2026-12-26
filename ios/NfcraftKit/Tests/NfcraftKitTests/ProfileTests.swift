@@ -150,21 +150,76 @@ final class ProfileTests: XCTestCase {
         }
     }
 
-    /// One supported type replaced by another after a reconnect.
+    /// One supported type replaced by another at every point of a presentation.
     func testAnotherSupportedCardAfterAReconnectIsNeverWritten() async {
-        for exchange in 3...40 {
+        let whole = SimulatedCard(.ntag213)
+        _ = await Presentation.run(whole, .init(destination: link), pause: noPause)
+        for exchange in 1...whole.exchanges {
             let a = SimulatedCard(.ntag213)
             a.leaveAtExchange = exchange
             let b = SimulatedCard(.ntag216)
             b.memory[1] = 0x99
             b.memory[3] = 0x88 ^ b.memory[0] ^ b.memory[1] ^ b.memory[2]
             let outcome = await Presentation.run(Field([a, b]), .init(destination: link), pause: noPause)
-            if a.writeCommands > 0 || a.log.contains(where: { $0.hasPrefix("FAST_READ") }) {
+            if exchange <= 3 {
+                // A never finished its inspection, so B is a fresh start.
+                XCTAssertEqual(outcome.verdict, .written, "exchange \(exchange)")
+                XCTAssertTrue(outcome.receipt.contains("card   NTAG216"))
+                XCTAssertEqual(Ndef.decodeArea(b.area), link)
+            } else {
                 XCTAssertEqual(b.writeCommands, 0, "exchange \(exchange)")
-                XCTAssertFalse(outcome.verdict.isVerifiedWrite && !a.dead, "exchange \(exchange)")
-            } else if outcome.verdict == .written {
-                XCTAssertEqual(Ndef.decodeArea(b.area), link, "B was inspected from scratch, on its own profile")
+                XCTAssertFalse(outcome.verdict.isVerifiedWrite, "exchange \(exchange)")
             }
+        }
+    }
+
+    /// Permission to replace foreign content ends when the card refuses.
+    func testARefusedFirstPageLeavesNoPermissionBehind() async {
+        for profile in TagProfile.all {
+            let card = SimulatedCard(profile)
+            card.area = [UInt8](repeating: 0x5A, count: profile.capacity)
+            card.nakWrites = 0x00
+            card.nakBudget = .max
+            let refused = await present(card, link, allowUnknown: true)
+            XCTAssertEqual(refused.verdict, .writeInterrupted)
+            XCTAssertNil(refused.recovery, "nothing changed, so there is nothing to finish")
+            card.nakWrites = nil
+            let writes = card.writeCommands
+            let next = await present(card, link, recovery: refused.recovery)
+            XCTAssertEqual(next.verdict, .unfamiliarContent, profile.name)
+            XCTAssertEqual(card.writeCommands, writes)
+        }
+    }
+
+    /// The link decodes, but a byte far behind it was damaged on the way.
+    func testADamagedTailIsNotCalledDone() async throws {
+        for profile in TagProfile.all {
+            let card = SimulatedCard(profile)
+            card.leaveAfterAcks = try Ndef.writePlan(link, current: card.area, profile: profile).count
+            let lost = await present(card, link)
+            XCTAssertEqual(lost.verdict, .notConfirmed, profile.name)
+            card.dead = false
+            card.leaveAfterAcks = nil
+            card.memory[16 + profile.capacity - 1] = 0x5A
+            let next = await present(card, link, recovery: lost.recovery)
+            XCTAssertEqual(next.verdict, .readbackDiffers, profile.name)
+            XCTAssertEqual(next.recovery?.distrusted, true)
+            card.memory[16 + profile.capacity - 1] = 0
+            let again = await present(card, link, recovery: next.recovery)
+            XCTAssertEqual(again.verdict, .readbackDiffers, "a failed proof is remembered")
+        }
+    }
+
+    func testAnUnexplainedWriteAnswerStopsBeforeTheBody() async {
+        for odd: [UInt8] in [[0x0A, 0x00], [0x1A], [0xFA]] {
+            let card = SimulatedCard(.ntag213)
+            _ = await present(card, link)
+            card.log = []
+            card.oddWriteAnswer = odd
+            let outcome = await present(card, other)
+            XCTAssertFalse(outcome.verdict.isVerifiedWrite)
+            XCTAssertEqual(card.log.filter { $0.hasPrefix("WRITE") }, ["WRITE 5"], "only the staged page was tried")
+            XCTAssertEqual(Ndef.decodeArea(card.area), link)
         }
     }
 

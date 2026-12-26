@@ -11,7 +11,7 @@ for url in cases.urls {
     print("  validate " + (Ndef.validate(url) ?? "null"))
     let area = try Ndef.encodeArea(url)
     print("  area " + Ndef.hex(area))
-    let plan = try Ndef.writePlan(url)
+    let plan = try Ndef.referencePlan(url)
     print("  plan " + plan.map { Ndef.hex([UInt8($0.page)]) + ":" + Ndef.hex($0.data) }.joined(separator: " "))
     var full = [UInt8](repeating: 0, count: TagProfile.ntag215.capacity)
     full.replaceSubrange(0..<area.count, with: area)

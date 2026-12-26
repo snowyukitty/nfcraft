@@ -56,27 +56,54 @@ final class NdefTests: XCTestCase {
         XCTAssertNil(Ndef.decodeArea([0x03, 0x05]))
     }
 
+    /// A record follows the write page by page and earns nothing else.
     func testRecoveryMatchesOnlyThisOperationsPages() throws {
-        let target = try Ndef.encodeArea("https://tgs.best/next")
-        var original = [UInt8](repeating: 0, count: TagProfile.ntag215.capacity)
-        let old = try Ndef.encodeArea("https://tgs.best/")
-        original.replaceSubrange(0..<old.count, with: old)
-        original[300] = 0x77
-        let staged: [UInt8] = [0x03, 0x00, target[2], target[3]]
+        let uid: [UInt8] = [4, 1, 2, 3, 4, 5, 6]
+        let url = "https://tgs.best/next"
+        for profile in TagProfile.all {
+            var original = [UInt8](repeating: 0, count: profile.capacity)
+            let old = try Ndef.encodeArea("https://tgs.best/", profile: profile)
+            original.replaceSubrange(0..<old.count, with: old)
+            original[profile.capacity - 1] = 0x77
+            let plan = try Ndef.writePlan(url, current: original, profile: profile)
+            var record = RecoveryRecord(uid: uid, original: original, target: url)
+            var card = original
+            func ours(_ area: [UInt8]) -> Bool { record.matches(uid: uid, target: url, current: area) }
+            XCTAssertFalse(ours(original), "nothing was sent")
+            XCTAssertTrue(record.changedNothing)
+            for (i, step) in plan.enumerated() {
+                record.attempt(step)
+                XCTAssertEqual(ours(card), i > 0, "the page in doubt may not have landed")
+                let at = (step.page - Ndef.firstPage) * 4
+                card.replaceSubrange(at..<(at + 4), with: step.data)
+                XCTAssertTrue(ours(card), "or it may have")
+                record.landed()
+                XCTAssertTrue(ours(card))
+                if i + 1 < plan.count {
+                    var ahead = card
+                    let next = plan[i + 1], start = (next.page - Ndef.firstPage) * 4
+                    ahead.replaceSubrange(start..<(start + 4), with: next.data)
+                    XCTAssertFalse(ours(ahead), "a page never sent was put there by someone else")
+                }
+                var tail = card
+                tail[profile.capacity - 1] = 0
+                XCTAssertFalse(ours(tail))
+            }
+            XCTAssertEqual(card, try record.completed(profile))
+            XCTAssertFalse(record.matches(uid: [4, 9, 9, 9, 9, 9, 9], target: url, current: card))
+            XCTAssertFalse(record.matches(uid: uid, target: "https://tgs.best/else", current: card))
+            XCTAssertFalse(record.distrust().matches(uid: uid, target: url, current: card))
+        }
+    }
 
-        var torn = original
-        torn.replaceSubrange(0..<4, with: staged)
-        torn.replaceSubrange(4..<12, with: target[4..<12])
-        XCTAssertTrue(Ndef.recoveryMatches(current: torn, original: original, target: target))
-        XCTAssertTrue(Ndef.recoveryMatches(current: original, original: original, target: target))
-
-        var foreignBody = torn
-        foreignBody[13] = 0xEE
-        XCTAssertFalse(Ndef.recoveryMatches(current: foreignBody, original: original, target: target))
-        var changedTail = torn
-        changedTail[300] = 0x00
-        XCTAssertFalse(Ndef.recoveryMatches(current: changedTail, original: original, target: target))
-        XCTAssertFalse(Ndef.recoveryMatches(current: Array(torn.dropLast()), original: original, target: target))
+    func testAPlanNeedsTheWholeCurrentArea() throws {
+        for profile in TagProfile.all {
+            for size in [0, 4, profile.capacity - 4, profile.capacity + 4] {
+                XCTAssertThrowsError(try Ndef.writePlan("https://tgs.best", current: [UInt8](repeating: 0, count: size),
+                                                        profile: profile))
+            }
+        }
+        XCTAssertEqual(Array(try Ndef.encodeArea("https://tgs.best", profile: .ntag213).prefix(5)), Ndef.lockTLV)
     }
 
     func testFenceAcceptsOnlyNdefPages() {
@@ -96,8 +123,8 @@ final class NdefTests: XCTestCase {
             let target = try Ndef.encodeArea(url)
             var factory = [UInt8](repeating: 0, count: TagProfile.ntag215.capacity)
             factory[0] = 0x03; factory[2] = 0xFE
-            let full = try Ndef.writePlan(url)
-            XCTAssertEqual(try Ndef.writePlan(url, current: factory).count, full.count)
+            let full = try Ndef.referencePlan(url)
+            XCTAssertEqual(try Ndef.writePlan(url, current: factory, profile: .ntag215).count, full.count)
 
             for torn in 0...full.count {
                 try check(url, apply(factory, full[0..<torn]), target); checks += 1
@@ -114,7 +141,7 @@ final class NdefTests: XCTestCase {
     }
 
     private func check(_ url: String, _ card: [UInt8], _ target: [UInt8]) throws {
-        let pruned = try Ndef.writePlan(url, current: card)
+        let pruned = try Ndef.writePlan(url, current: card, profile: .ntag215)
         let commit = try XCTUnwrap(pruned.last, "the commit page is the evidence the message is complete")
         XCTAssertEqual(commit.page, Ndef.firstPage)
         XCTAssertEqual(commit.data[1], target[1], "the last step must carry the real length")
