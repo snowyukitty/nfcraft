@@ -69,7 +69,7 @@ final class FlowTests: XCTestCase {
             let label = issue.element?.label ?? ""
             print("AUDIT", issue.compactDescription, "|", label, "|", issue.element?.identifier ?? "")
             // The system draws its own paste button.
-            return issue.element == nil || issue.element?.identifier == "paste"
+            return issue.element == nil || issue.element?.identifier == "system-paste"
         }
     }
 

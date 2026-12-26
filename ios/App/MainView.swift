@@ -490,7 +490,7 @@ struct PasteLink: UIViewRepresentable {
         look.baseBackgroundColor = filled ? Look.forest : Look.track
         let button = UIPasteControl(configuration: look)
         button.target = target
-        button.accessibilityIdentifier = "paste"
+        button.accessibilityIdentifier = "system-paste"
         button.translatesAutoresizingMaskIntoConstraints = false
         target.addSubview(button)
         NSLayoutConstraint.activate([
