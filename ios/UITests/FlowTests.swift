@@ -190,6 +190,22 @@ final class FlowTests: XCTestCase {
         expect("written_title")
     }
 
+    func testAPermissionEndsWithItsSheet() {
+        launch(["NFCRAFT_LINKS": link, "NFCRAFT_CARD": "foreign:9 slips:9 never foreign:9"])
+        primary.tap()
+        expect("unfamiliar_title")
+        waitUntilReady()
+        primary.tap()
+        let yes = app.alerts.buttons[word("replace_confirm")]
+        XCTAssertTrue(yes.waitForExistence(timeout: 5))
+        yes.tap()
+        expect("moved_title")
+        app.buttons["Cancel"].tap()
+        waitUntilReady()
+        primary.tap()
+        expect("unfamiliar_title")
+    }
+
     func testAnotherCardIsNotWhatWasAgreedTo() {
         launch(["NFCRAFT_LINKS": link, "NFCRAFT_CARD": "foreign:9 blank:10"])
         primary.tap()

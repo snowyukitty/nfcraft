@@ -78,8 +78,8 @@ final class RehearsalReader: ObservableObject, CardReader {
         Task {
             try? await Task.sleep(nanoseconds: UInt64(1_600_000_000 * pace))
             guard sheet == self.sheet, good == nil, let card = cards.first else { return }
-            if card.kind == "never" { return }
             if cards.count > 1 { cards.removeFirst() }
+            if card.kind == "never" { return }
             if card.kind == "payment" { delegate?.readerFoundForeignCard() } else {
                 card.pace = pace
                 delegate?.readerFound(uid: card.uid, link: card)
@@ -130,12 +130,12 @@ final class PretendCard: Type2Link {
 
     var uid: [UInt8] { Array(memory[0..<3] + memory[4..<8]) }
 
-    func connect() async throws { if gone { throw LinkError("Pretend card is gone.") } }
+    func connect() async throws { if gone || kind == "slips" { throw LinkError("Pretend card is gone.") } }
     func disconnect() async {}
 
     func transceive(_ command: [UInt8]) async throws -> [UInt8] {
         try? await Task.sleep(nanoseconds: UInt64(45_000_000 * pace))
-        if gone { throw LinkError("Pretend card is gone.") }
+        if gone || kind == "slips" { throw LinkError("Pretend card is gone.") }
         switch command[0] {
         case 0x60: return profile.version
         case 0x30: return (0..<16).map { memory[(Int(command[1]) * 4 + $0) % memory.count] }

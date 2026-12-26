@@ -40,6 +40,18 @@ public enum Presentation {
             case .replace(let permit): return permit.uid
             }
         }
+
+        /// What holding a card again is for, now that this has happened. A
+        /// purpose that names a card keeps it until that card is dealt with:
+        /// another one passing by, known or not, never takes its place.
+        public func after(_ outcome: Outcome, on uid: [UInt8]) -> Purpose {
+            if let card, card != uid { return self }
+            switch Scene(outcome) {
+            case .partial, .stillPartial, .unconfirmed: return .finish(uid)
+            case .moved, .movedReading: return self
+            default: return .anyCard
+            }
+        }
     }
 
     public struct Request: Equatable {

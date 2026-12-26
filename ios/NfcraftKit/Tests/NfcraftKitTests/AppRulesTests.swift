@@ -222,6 +222,40 @@ final class AppRulesTests: XCTestCase {
         }
     }
 
+    /// Two cards were left unfinished. One is being waited for; the other only
+    /// passes by, and must not become the one that is written next.
+    func testAPassingCardNeverTakesThePlaceOfTheOneAwaited() async throws {
+        let a = SimulatedCard(), b = SimulatedCard()
+        b.memory[1] = 0x99
+        b.memory[3] = 0x88 ^ b.memory[0] ^ b.memory[1] ^ b.memory[2]
+        var records: [[UInt8]: RecoveryRecord] = [:]
+        for card in [a, b] {
+            card.leaveAfterWrites = 2
+            let torn = await present(card, .init(destination: link))
+            let uid = try XCTUnwrap(torn.recovery?.uid)
+            records[uid] = torn.recovery
+            XCTAssertEqual(Presentation.Purpose.anyCard.after(torn, on: uid), .finish(uid))
+        }
+        let uidA = a.permit.uid, uidB = b.permit.uid, writes = b.writeCommands
+        for purpose in [Presentation.Purpose.finish(uidA), .replace(a.permit)] {
+            b.dead = true
+            let passed = await present(b, .init(destination: link, uid: uidB, purpose: purpose, recovery: records[uidB]))
+            XCTAssertEqual(Scene(passed), .stillPartial)
+            XCTAssertEqual(purpose.after(passed, on: uidB), purpose)
+            b.dead = false
+            b.leaveAfterWrites = nil
+            let back = await present(b, .init(destination: link, uid: uidB, purpose: purpose, recovery: records[uidB]))
+            XCTAssertEqual(back.verdict, .otherCard)
+            XCTAssertEqual(purpose.after(back, on: uidB), purpose)
+            XCTAssertEqual(b.writeCommands, writes)
+        }
+        a.dead = false
+        a.leaveAfterWrites = nil
+        let done = await present(a, .init(destination: link, uid: uidA, purpose: .finish(uidA), recovery: records[uidA]))
+        XCTAssertEqual(done.verdict, .finished)
+        XCTAssertEqual(Presentation.Purpose.finish(uidA).after(done, on: uidA), .anyCard)
+    }
+
     func testFinishingStopsWhenSomeoneElseWroteTheCard() async throws {
         let card = SimulatedCard()
         card.leaveAfterWrites = 2

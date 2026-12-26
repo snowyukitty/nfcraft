@@ -334,13 +334,7 @@ final class Workbench: ObservableObject {
         newLink = false
         outcome = result
         let next = Scene(result)
-        switch next {
-        case .partial, .stillPartial, .unconfirmed: purpose = .finish(uid)
-        case .moved, .movedReading: break
-        // Another card came by. The one that was started is still waiting.
-        case .otherCard where finishing: break
-        default: purpose = .anyCard
-        }
+        purpose = purpose.after(result, on: uid)
         show(next)
         signal(next)
         let words = title + "\n" + message
@@ -390,7 +384,7 @@ extension Workbench: CardReaderDelegate {
     func readerFoundForeignCard() {
         guard reading, !running else { return }
         permission.end()
-        purpose = .anyCard
+        if !finishing { purpose = .anyCard }
         outcome = nil
         show(.unsupported)
         signal(.unsupported)
@@ -399,6 +393,8 @@ extension Workbench: CardReaderDelegate {
 
     func readerEnded(_ reason: CardReaderEnd) {
         reading = false
+        // A yes to replacing lasts while the sheet it was given for is open.
+        permission.end()
         // A card still being closed reports its own ending, from what was sent to it.
         guard !running else { return }
         if scene == .waitSame && finishing {
