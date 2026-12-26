@@ -13,7 +13,7 @@ for url in cases.urls {
     print("  area " + Ndef.hex(area))
     let plan = try Ndef.writePlan(url)
     print("  plan " + plan.map { Ndef.hex([UInt8($0.page)]) + ":" + Ndef.hex($0.data) }.joined(separator: " "))
-    var full = [UInt8](repeating: 0, count: Ndef.capacity)
+    var full = [UInt8](repeating: 0, count: TagProfile.ntag215.capacity)
     full.replaceSubrange(0..<area.count, with: area)
     print("  decode " + (Ndef.decodeArea(full) ?? "None"))
     print("  empty " + render(Ndef.isEmpty(full)))
@@ -31,7 +31,7 @@ for (i, url) in cases.stricter.enumerated() {
     print("STRICTER[\(i)] rejected " + render(Ndef.validate(url) != nil))
 }
 
-var blank = [UInt8](repeating: 0, count: Ndef.capacity)
+var blank = [UInt8](repeating: 0, count: TagProfile.ntag215.capacity)
 print("blank empty " + render(Ndef.isEmpty(blank)))
 blank[0] = 0x03; blank[1] = 0x00; blank[2] = 0xFE
 print("emptytlv empty " + render(Ndef.isEmpty(blank)))

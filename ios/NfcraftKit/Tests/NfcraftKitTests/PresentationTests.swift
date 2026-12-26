@@ -7,14 +7,14 @@ final class PresentationTests: XCTestCase {
 
     let url = "https://tgs.best/"
 
-    private func present(_ card: SimulatedNTAG215,
+    private func present(_ card: SimulatedCard,
                          _ request: Presentation.Request,
                          framing: Presentation.FramingChoice = .fixed(.platformHandlesCRC)) async -> Presentation.Outcome {
         await Presentation.run(card, request, framing: framing, pause: noPause)
     }
 
     func testBlankCardIsWrittenAndVerified() async {
-        let card = SimulatedNTAG215()
+        let card = SimulatedCard()
         let outcome = await present(card, .init(destination: url))
         XCTAssertEqual(outcome.verdict, .written)
         XCTAssertTrue(outcome.verdict.isVerifiedWrite)
@@ -24,7 +24,7 @@ final class PresentationTests: XCTestCase {
     }
 
     func testTheTailBeyondTheMessageIsPreserved() async {
-        let card = SimulatedNTAG215()
+        let card = SimulatedCard()
         card.memory[16 + 400] = 0x5A
         let outcome = await present(card, .init(destination: url))
         XCTAssertEqual(outcome.verdict, .written)
@@ -32,7 +32,7 @@ final class PresentationTests: XCTestCase {
     }
 
     func testSecondTapIsAlreadyDoneAndWritesNothing() async {
-        let card = SimulatedNTAG215()
+        let card = SimulatedCard()
         _ = await present(card, .init(destination: url))
         let writes = card.writeCommands
         let outcome = await present(card, .init(destination: url))
@@ -41,7 +41,7 @@ final class PresentationTests: XCTestCase {
     }
 
     func testRewriteToAnotherDestinationOfOurs() async {
-        let card = SimulatedNTAG215()
+        let card = SimulatedCard()
         _ = await present(card, .init(destination: url))
         let outcome = await present(card, .init(destination: "https://tgs.best/next"))
         XCTAssertEqual(outcome.verdict, .written)
@@ -50,7 +50,7 @@ final class PresentationTests: XCTestCase {
     }
 
     func testInspectOnlyNeverWrites() async {
-        let card = SimulatedNTAG215()
+        let card = SimulatedCard()
         let outcome = await present(card, .init(destination: url, inspectOnly: true))
         XCTAssertEqual(outcome.verdict, .inspected)
         XCTAssertEqual(card.writeCommands, 0)
@@ -59,7 +59,7 @@ final class PresentationTests: XCTestCase {
     }
 
     func testUnfamiliarContentIsRefusedUnlessAllowed() async {
-        let card = SimulatedNTAG215()
+        let card = SimulatedCard()
         card.memory[16..<24] = [0x03, 0x04, 0xD8, 0x00, 0x00, 0x00, 0xFE, 0x00]
         var outcome = await present(card, .init(destination: url))
         XCTAssertEqual(outcome.verdict, .unfamiliarContent)
@@ -71,7 +71,7 @@ final class PresentationTests: XCTestCase {
     }
 
     func testDataHiddenUnderAnEmptyTlvIsRefused() async {
-        let card = SimulatedNTAG215()
+        let card = SimulatedCard()
         card.memory[16 + 9] = 0x41
         let outcome = await present(card, .init(destination: url))
         XCTAssertEqual(outcome.verdict, .occupiedWriteRegion)
@@ -79,7 +79,7 @@ final class PresentationTests: XCTestCase {
     }
 
     func testLockedCardIsRefusedBeforeAnythingIsRead() async {
-        let card = SimulatedNTAG215()
+        let card = SimulatedCard()
         card.memory[0x82 * 4] = 0x01
         let outcome = await present(card, .init(destination: url))
         XCTAssertEqual(outcome.verdict, .refused)
@@ -88,7 +88,7 @@ final class PresentationTests: XCTestCase {
     }
 
     func testInvalidDestinationWritesNothingAndIsNotRemembered() async {
-        let card = SimulatedNTAG215()
+        let card = SimulatedCard()
         let outcome = await present(card, .init(destination: "http://tgs.best"))
         XCTAssertEqual(outcome.verdict, .noDestination)
         XCTAssertEqual(card.writeCommands, 0)
@@ -96,7 +96,7 @@ final class PresentationTests: XCTestCase {
     }
 
     func testRemovalBeforeAnyWriteSaysTheCardIsUnchanged() async {
-        let card = SimulatedNTAG215()
+        let card = SimulatedCard()
         card.dead = true
         let outcome = await present(card, .init(destination: url))
         XCTAssertEqual(outcome.verdict, .cardMoved)
@@ -104,7 +104,7 @@ final class PresentationTests: XCTestCase {
     }
 
     func testTornWriteIsReportedThenFinishedOnTheNextTap() async {
-        let card = SimulatedNTAG215()
+        let card = SimulatedCard()
         card.leaveAfterWrites = 2
         var outcome = await present(card, .init(destination: url))
         XCTAssertEqual(outcome.verdict, .writeInterrupted)
@@ -129,7 +129,7 @@ final class PresentationTests: XCTestCase {
     }
 
     func testATornCardWithoutItsRecordNeedsTheOverride() async {
-        let card = SimulatedNTAG215()
+        let card = SimulatedCard()
         card.leaveAfterWrites = 2
         _ = await present(card, .init(destination: url))
         card.dead = false
@@ -144,11 +144,11 @@ final class PresentationTests: XCTestCase {
         // 03 00 D1 01 is the staged header for every destination. With a
         // foreign body behind it, it must not unlock a write - not even with
         // a record, because the pages are not attributable to that record.
-        let card = SimulatedNTAG215()
+        let card = SimulatedCard()
         card.memory.replaceSubrange(16..<28, with: [0x03, 0x00, 0xD1, 0x01, 0xDE, 0xAD, 0xBE, 0xEF, 0x01, 0x02, 0x03, 0x04])
         var outcome = await present(card, .init(destination: url))
         XCTAssertEqual(outcome.verdict, .unfamiliarContent)
-        let factory = SimulatedNTAG215().area
+        let factory = SimulatedCard().area
         let uid: [UInt8] = [0x04, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66]
         outcome = await present(card, .init(destination: url,
                                             recovery: .init(uid: uid, original: factory, target: url)))
@@ -157,7 +157,7 @@ final class PresentationTests: XCTestCase {
     }
 
     func testARecordForAnotherCardOrDestinationDoesNotApply() async throws {
-        let card = SimulatedNTAG215()
+        let card = SimulatedCard()
         card.leaveAfterWrites = 2
         let first = await present(card, .init(destination: url))
         let record = try XCTUnwrap(first.recovery)
@@ -171,7 +171,7 @@ final class PresentationTests: XCTestCase {
     }
 
     func testARecordSurvivesATapThatWritesNothing() async {
-        let card = SimulatedNTAG215()
+        let card = SimulatedCard()
         card.leaveAfterWrites = 2
         let record = await present(card, .init(destination: url)).recovery
         XCTAssertNotNil(record)
@@ -182,7 +182,7 @@ final class PresentationTests: XCTestCase {
     }
 
     func testATwiceTornCardKeepsItsFirstOriginal() async throws {
-        let card = SimulatedNTAG215()
+        let card = SimulatedCard()
         card.memory[16 + 300] = 0x42
         card.leaveAfterWrites = 2
         let firstOutcome = await present(card, .init(destination: url))
@@ -200,7 +200,7 @@ final class PresentationTests: XCTestCase {
     }
 
     func testLossAfterCommitIsNotConfirmedRatherThanWritten() async throws {
-        let card = SimulatedNTAG215()
+        let card = SimulatedCard()
         card.leaveAfterAcks = try Ndef.writePlan(url).count
         let outcome = await present(card, .init(destination: url))
         XCTAssertEqual(outcome.verdict, .notConfirmed)
@@ -212,9 +212,9 @@ final class PresentationTests: XCTestCase {
     func testAReconnectToAnotherCardStopsBeforeItIsWritten() async throws {
         // Card A leaves after its first page; the reconnect finds card B,
         // which holds the same user area under a different UID.
-        let a = SimulatedNTAG215()
+        let a = SimulatedCard()
         a.leaveAfterWrites = 1
-        let b = SimulatedNTAG215()
+        let b = SimulatedCard()
         b.memory[1] = 0x99
         let field = Field([a, b])
         let outcome = await Presentation.run(field, .init(destination: url), pause: noPause)
@@ -229,9 +229,9 @@ final class PresentationTests: XCTestCase {
         // A answers GET_VERSION and READ 0x00, then leaves before READ 0x82.
         // B answers the reconnect: a different UID and a read-only CC. Mixing
         // A's head with B's tail would approve B with A's writable CC.
-        let a = SimulatedNTAG215()
+        let a = SimulatedCard()
         a.leaveAtExchange = 3
-        let b = SimulatedNTAG215()
+        let b = SimulatedCard()
         b.memory[1] = 0x99
         b.memory[15] = 0x0F // CC E1103E0F: read-only
         let field = Field([a, b])
@@ -245,13 +245,13 @@ final class PresentationTests: XCTestCase {
     func testAReconnectDuringInspectionAsksTheNewTagForItsVersionFirst() async {
         // A leaves before READ 0x82; the reconnect finds B, an NTAG213. B
         // must hear GET_VERSION before any page read, and be refused on it.
-        let a = SimulatedNTAG215()
+        let a = SimulatedCard()
         a.leaveAtExchange = 3
-        let b = SimulatedNTAG215()
+        let b = SimulatedCard()
         b.version = [0x00, 0x04, 0x04, 0x02, 0x01, 0x00, 0x0F, 0x03]
         let field = Field([a, b])
         let outcome = await Presentation.run(field, .init(destination: url), pause: noPause)
-        XCTAssertEqual(outcome.verdict, .notNtag215)
+        XCTAssertEqual(outcome.verdict, .unsupportedCard)
         XCTAssertEqual(b.log, ["VERSION"], "nothing but GET_VERSION reaches a tag that has not answered it")
     }
 
@@ -260,11 +260,11 @@ final class PresentationTests: XCTestCase {
         // A's exact head but never answers READ 0x82, so its identity check
         // cannot complete. Nothing beyond identity reads may reach B, however
         // the FAST_READ ladder walks down.
-        let a = SimulatedNTAG215()
+        let a = SimulatedCard()
         a.leaveAtExchange = 4
-        let b = SimulatedNTAG215()
+        let b = SimulatedCard()
         b.silentReadPages = [0x82]
-        b.area = [UInt8](repeating: 0x5A, count: Ndef.capacity)
+        b.area = [UInt8](repeating: 0x5A, count: TagProfile.ntag215.capacity)
         let field = Field([a, b])
         let outcome = await Presentation.run(field, .init(destination: url), pause: noPause)
         XCTAssertFalse(outcome.verdict.isVerifiedWrite)
@@ -277,9 +277,9 @@ final class PresentationTests: XCTestCase {
         // A takes the whole plan, then leaves before the readback; B answers
         // the reconnect; then A comes back. Without an identity check on
         // reconnect, B's area and A's identity could combine into "written".
-        let a = SimulatedNTAG215()
+        let a = SimulatedCard()
         a.leaveAfterAcks = try Ndef.writePlan(url).count
-        let b = SimulatedNTAG215()
+        let b = SimulatedCard()
         b.memory[1] = 0x99
         // B already holds exactly what A should hold after the write.
         let target = try Ndef.encodeArea(url)
@@ -298,7 +298,7 @@ final class PresentationTests: XCTestCase {
     }
 
     func testAcknowledgedButLostWriteIsCaughtByReadback() async {
-        let card = SimulatedNTAG215()
+        let card = SimulatedCard()
         card.ignoreWrites = true // the card ACKs and keeps nothing
         let outcome = await present(card, .init(destination: url))
         XCTAssertEqual(outcome.verdict, .readbackDiffers)
@@ -306,14 +306,14 @@ final class PresentationTests: XCTestCase {
     }
 
     func testIdentityChangeDuringTheWriteIsCaught() async {
-        let card = SimulatedNTAG215()
+        let card = SimulatedCard()
         card.mutateConfigOnWrite = true
         let outcome = await present(card, .init(destination: url))
         XCTAssertEqual(outcome.verdict, .identityChanged)
     }
 
     func testAVersionChangeAfterWritingIsAnIdentityChangeNotAnUntouchedCard() async {
-        let card = SimulatedNTAG215()
+        let card = SimulatedCard()
         card.changeVersionOnWrite = true
         let outcome = await present(card, .init(destination: url))
         XCTAssertEqual(outcome.verdict, .identityChanged)
@@ -325,7 +325,7 @@ final class PresentationTests: XCTestCase {
     func testLostAnswerToTheCommitWriteIsStillAnInterruptedWrite() async throws {
         // The commit landed but its answer did not: the app cannot know it
         // landed, so it must not claim the message is committed.
-        let card = SimulatedNTAG215()
+        let card = SimulatedCard()
         card.leaveAfterWrites = try Ndef.writePlan(url).count
         let outcome = await present(card, .init(destination: url))
         XCTAssertEqual(outcome.verdict, .writeInterrupted)
@@ -333,7 +333,7 @@ final class PresentationTests: XCTestCase {
     }
 
     func testFinalNakMidPlanIsAWriteRefusalNotACardThatMoved() async {
-        let card = SimulatedNTAG215()
+        let card = SimulatedCard()
         card.nakWrites = 0x04
         card.nakBudget = .max
         let outcome = await present(card, .init(destination: url))
@@ -343,7 +343,7 @@ final class PresentationTests: XCTestCase {
     }
 
     func testAWeakLinkIsShownOnTheReceipt() async {
-        let card = SimulatedNTAG215()
+        let card = SimulatedCard()
         card.dropEvery = 5
         var told = 0
         let outcome = await Presentation.run(card, .init(destination: url), pause: noPause, onStruggling: { told += 1 })
@@ -358,7 +358,7 @@ final class PresentationTests: XCTestCase {
         for (appCRC, responseCRC) in [(true, false), (true, true), (false, false), (false, true)] {
             let label = "appCRC \(appCRC) responseCRC \(responseCRC)"
             let expected = Framing(appendsCRC: appCRC, responseCarriesCRC: responseCRC)
-            let card = SimulatedNTAG215()
+            let card = SimulatedCard()
             card.requiresAppCRC = appCRC
             card.answersWithCRC = responseCRC
             var outcome = await present(card, .init(destination: url), framing: .probe)
@@ -378,7 +378,7 @@ final class PresentationTests: XCTestCase {
     }
 
     func testProbeIsNotFooledByATagThatIgnoresTrailingBytes() async {
-        let card = SimulatedNTAG215()
+        let card = SimulatedCard()
         card.lenientLength = true
         let outcome = await present(card, .init(destination: url), framing: .probe)
         XCTAssertEqual(outcome.framing, .platformHandlesCRC, "two stray CRC bytes must never ride on a WRITE")
@@ -387,7 +387,7 @@ final class PresentationTests: XCTestCase {
 
     func testADroppedBareProbeDoesNotHandTheChoiceToTheCRCFrame() async {
         // A lenient tag on a weak link: the first bare GET_VERSION is lost.
-        let card = SimulatedNTAG215()
+        let card = SimulatedCard()
         card.lenientLength = true
         let flaky = DropFirst(card, count: 1)
         let framing = await Framing.probe(flaky)
@@ -395,7 +395,7 @@ final class PresentationTests: XCTestCase {
     }
 
     func testWrongFixedFramingFailsClosed() async {
-        let card = SimulatedNTAG215()
+        let card = SimulatedCard()
         card.requiresAppCRC = true
         let outcome = await present(card, .init(destination: url), framing: .fixed(.platformHandlesCRC))
         XCTAssertFalse(outcome.verdict.isVerifiedWrite)
@@ -404,7 +404,7 @@ final class PresentationTests: XCTestCase {
     }
 
     func testAStationRunsOnePresentationAtATime() async {
-        let card = SimulatedNTAG215()
+        let card = SimulatedCard()
         card.exchangeDelayMilliseconds = 2
         let station = Station(card, framing: .fixed(.platformHandlesCRC))
         async let a = station.present(.init(destination: url), pause: noPause)
@@ -417,7 +417,7 @@ final class PresentationTests: XCTestCase {
     }
 
     func testAStationKeepsOnlyAnUnambiguousProbe() async {
-        let plain = SimulatedNTAG215()
+        let plain = SimulatedCard()
         let station = Station(plain, framing: .probe)
         _ = await station.present(.init(destination: url, inspectOnly: true), pause: noPause)
         let before = plain.log.count
@@ -427,10 +427,10 @@ final class PresentationTests: XCTestCase {
     }
 
     func testProbeThatFindsNoNTAG215WritesNothing() async {
-        let card = SimulatedNTAG215()
+        let card = SimulatedCard()
         let silent = Silent(card)
         let outcome = await Presentation.run(silent, .init(destination: url), framing: .probe, pause: noPause)
-        XCTAssertEqual(outcome.verdict, .notNtag215)
+        XCTAssertEqual(outcome.verdict, .unsupportedCard)
         XCTAssertEqual(card.writeCommands, 0)
         XCTAssertNil(outcome.framing)
     }
@@ -439,10 +439,10 @@ final class PresentationTests: XCTestCase {
 /// Several cards and one antenna: when the card in the field leaves, the next
 /// connect finds the next card (and, optionally, the first one again after).
 final class Field: Type2Link {
-    let cards: [SimulatedNTAG215]
+    let cards: [SimulatedCard]
     let returnToFirst: Bool
     var active = 0
-    init(_ cards: [SimulatedNTAG215], returnToFirst: Bool = false) {
+    init(_ cards: [SimulatedCard], returnToFirst: Bool = false) {
         self.cards = cards
         self.returnToFirst = returnToFirst
     }
@@ -469,9 +469,9 @@ final class Field: Type2Link {
 
 /// Loses the first `count` exchanges, then behaves.
 final class DropFirst: Type2Link {
-    let inner: SimulatedNTAG215
+    let inner: SimulatedCard
     var remaining: Int
-    init(_ inner: SimulatedNTAG215, count: Int) { self.inner = inner; remaining = count; inner.dropEvery = 0 }
+    init(_ inner: SimulatedCard, count: Int) { self.inner = inner; remaining = count; inner.dropEvery = 0 }
     var maxResponseBytes: Int? { nil }
     func connect() async throws { try await inner.connect() }
     func disconnect() async {}
@@ -483,8 +483,8 @@ final class DropFirst: Type2Link {
 
 /// A tag that connects and never answers, as a non-Type-2 target might.
 final class Silent: Type2Link {
-    let inner: SimulatedNTAG215
-    init(_ inner: SimulatedNTAG215) { self.inner = inner }
+    let inner: SimulatedCard
+    init(_ inner: SimulatedCard) { self.inner = inner }
     var maxResponseBytes: Int? { nil }
     func connect() async throws { try await inner.connect() }
     func disconnect() async {}

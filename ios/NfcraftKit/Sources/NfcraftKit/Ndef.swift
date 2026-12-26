@@ -7,13 +7,10 @@
 /// reference; keep all three in step if any of them changes.
 public enum Ndef {
 
-    public static let cc: [UInt8] = [0xE1, 0x10, 0x3E, 0x00]
-    public static let version: [UInt8] = [0x00, 0x04, 0x04, 0x02, 0x01, 0x00, 0x11, 0x03]
-
-    public static let capacity = 496
     public static let firstPage = 0x04
-    public static let lastNdefPage = 0x7F
     public static let maxURLBytes = 200
+    /// The Lock Control TLV every factory NTAG213 carries. Kept when rewriting.
+    static let lockTLV: [UInt8] = [0x01, 0x03, 0xA0, 0x0C, 0x34]
 
     /// One four-byte page write.
     public struct Step: Equatable {
@@ -105,11 +102,14 @@ public enum Ndef {
         return [0xD1, 0x01, UInt8(1 + rest.count), 0x55, 0x04] + rest
     }
 
-    /// The exact bytes the NDEF area should hold, padded to whole pages.
+    /// The exact bytes the NDEF area should hold, padded to whole pages, in
+    /// the layout `current` already uses. Without `current` this is the plain
+    /// layout of `encode_area()` in the Python reference.
     ///
-    /// Like `encode_area()` in the Python reference, and unlike the Java port,
-    /// an invalid URL is refused here rather than left to the caller.
-    public static func encodeArea(_ url: String) throws -> [UInt8] {
+    /// Unlike the Java port, an invalid URL is refused here rather than left
+    /// to the caller.
+    public static func encodeArea(_ url: String, profile: TagProfile = .ntag215,
+                                  current: [UInt8]? = nil) throws -> [UInt8] {
         if let problem = validate(url) {
             throw EncodeError.invalid(problem)
         }
@@ -117,23 +117,43 @@ public enum Ndef {
         if record.count >= 255 {
             throw EncodeError.tooLarge("Only short NDEF TLVs are supported.")
         }
-        let areaLength = 1 + 1 + record.count + 1
-        let padded = areaLength + ((4 - (areaLength % 4)) % 4)
-        if padded > capacity {
-            throw EncodeError.tooLarge("Payload exceeds the NTAG215 CC-advertised area.")
+        var area = messageOffset(current ?? []) == 0 ? [] : lockTLV
+        area += [0x03, UInt8(record.count)] + record + [0xFE]
+        while area.count % 4 != 0 {
+            area.append(0)
         }
-        var area = [UInt8](repeating: 0, count: padded)
-        area[0] = 0x03
-        area[1] = UInt8(record.count)
-        area.replaceSubrange(2..<(2 + record.count), with: record)
-        area[2 + record.count] = 0xFE
+        if area.count > profile.capacity {
+            throw EncodeError.tooLarge("This link needs \(area.count) bytes; \(profile.name) has"
+                + " \(profile.capacity). Use a shorter link.")
+        }
         return area
+    }
+
+    /// Where the NDEF message TLV starts: after the factory Lock Control TLV
+    /// when the card has one, otherwise at the start of the area.
+    static func messageOffset(_ area: [UInt8]) -> Int {
+        area.count >= 8 && Array(area.prefix(lockTLV.count)) == lockTLV ? lockTLV.count : 0
+    }
+
+    /// Offset of the page that holds the message length: the page that is
+    /// staged first and committed last.
+    private static func commitOffset(_ target: [UInt8]) -> Int {
+        (messageOffset(target) + 1) / 4 * 4
+    }
+
+    /// The commit page with a message length of zero.
+    private static func stagedPage(_ target: [UInt8]) -> [UInt8] {
+        let start = commitOffset(target)
+        var page = Array(target[start..<(start + 4)])
+        page[messageOffset(target) + 1 - start] = 0
+        return page
     }
 
     /// Strictly decode our own canonical record, or nil. Arbitrary tag data is
     /// deliberately not interpreted: anything this does not recognise is
     /// treated as unfamiliar content, not as something safe to replace.
-    public static func decodeArea(_ area: [UInt8]) -> String? {
+    public static func decodeArea(_ whole: [UInt8]) -> String? {
+        let area = Array(whole.dropFirst(messageOffset(whole)))
         guard area.count >= 8, area[0] == 0x03, area[1] != 0 else { return nil }
         let n = Int(area[1])
         guard area.count >= n + 3, n >= 5 else { return nil }
@@ -149,16 +169,20 @@ public enum Ndef {
     }
 
     /// Factory-initialised empty TLV, or an all-zero unpopulated user area.
-    public static func isEmpty(_ area: [UInt8]) -> Bool {
-        guard area.count == capacity else { return false }
-        if area[0] == 0x03 && area[1] == 0x00 && area[2] == 0xFE {
+    public static func isEmpty(_ area: [UInt8], profile: TagProfile = .ntag215) -> Bool {
+        guard area.count == profile.capacity else { return false }
+        let offset = messageOffset(area)
+        if area[offset] == 0x03 && area[offset + 1] == 0x00 && area[offset + 2] == 0xFE {
             return true
         }
         return area.allSatisfy { $0 == 0 }
     }
 
     /// True when an empty TLV is hiding data inside the region about to be written.
-    public static func hidesDataUnderEmptyTlv(_ area: [UInt8], plannedLength: Int) -> Bool {
+    public static func hidesDataUnderEmptyTlv(_ whole: [UInt8], plannedLength planned: Int) -> Bool {
+        let offset = messageOffset(whole)
+        let area = Array(whole.dropFirst(offset))
+        let plannedLength = planned - offset
         guard area.count >= 3, area[0] == 0x03, area[1] == 0x00, area[2] == 0xFE else { return false }
         let end = min(plannedLength, area.count)
         guard end > 3 else { return false }
@@ -167,18 +191,20 @@ public enum Ndef {
 
     /// Port of `recovery_matches()` in `nfcraft/ndef.py`: true only when
     /// every page of the planned region holds either its recorded original
-    /// bytes, its target bytes, or (page 0x04 only) the staged header, and
+    /// bytes, its target bytes, or (commit page only) the staged header, and
     /// everything beyond the region is exactly the recorded original. Torn or
     /// foreign pages fail. Unlike the Java port, the staged header alone is
     /// never enough: it is the same `03 00 D1 01` for every destination.
-    public static func recoveryMatches(current: [UInt8], original: [UInt8], target: [UInt8]) -> Bool {
-        guard current.count == capacity, original.count == capacity,
-              target.count >= 4, target.count <= capacity else { return false }
-        let staged: [UInt8] = [0x03, 0x00, target[2], target[3]]
+    public static func recoveryMatches(current: [UInt8], original: [UInt8], target: [UInt8],
+                                       profile: TagProfile = .ntag215) -> Bool {
+        guard current.count == profile.capacity, original.count == profile.capacity,
+              target.count >= 8, target.count <= profile.capacity else { return false }
+        let commit = commitOffset(target)
+        let staged = stagedPage(target)
         for i in stride(from: 0, to: target.count, by: 4) {
             let page = Array(current[i..<(i + 4)])
             if page != Array(original[i..<(i + 4)]) && page != Array(target[i..<(i + 4)])
-                && !(i == 0 && page == staged) {
+                && !(i == commit && page == staged) {
                 return false
             }
         }
@@ -188,42 +214,31 @@ public enum Ndef {
     /// Expose an empty message first; make the message length visible only
     /// after the body is in place. This reduces partially advertised records.
     /// It does NOT make EEPROM writes atomic.
-    public static func writePlan(_ url: String) throws -> [Step] {
-        let target = try encodeArea(url)
-        var steps = [Step(page: firstPage, data: [target[0], 0x00, target[2], target[3]])]
-        for i in stride(from: 4, to: target.count, by: 4) {
+    ///
+    /// Pages the card already holds are left out. The commit step is always
+    /// kept and always last; the staged step is dropped only when the card
+    /// already advertises a zero-length message, so no length is ever visible
+    /// while the body is in flight.
+    public static func writePlan(_ url: String, current: [UInt8]? = nil,
+                                 profile: TagProfile = .ntag215) throws -> [Step] {
+        let known = current.flatMap { $0.count == profile.capacity ? $0 : nil }
+        let target = try encodeArea(url, profile: profile, current: known)
+        let commit = commitOffset(target)
+        var steps = [Step(page: firstPage + commit / 4, data: stagedPage(target))]
+        for i in stride(from: 0, to: target.count, by: 4) where i != commit {
             steps.append(Step(page: firstPage + i / 4, data: Array(target[i..<(i + 4)])))
         }
-        steps.append(Step(page: firstPage, data: Array(target[0..<4])))
-        return steps
-    }
-
-    /// The same plan with the pages the card already holds left out. The
-    /// commit step is always kept and always last; the staged step is dropped
-    /// only when the card already advertises a zero-length message, so no
-    /// length is ever visible while the body is in flight.
-    public static func writePlan(_ url: String, current: [UInt8]?) throws -> [Step] {
-        let full = try writePlan(url)
-        guard let current, current.count >= capacity else { return full }
-        var pruned: [Step] = []
-        for (i, step) in full.enumerated() {
-            if i < full.count - 1 && alreadyHolds(current, step) {
-                continue
-            }
-            pruned.append(step)
+        if let known {
+            steps.removeAll { alreadyHolds(known, $0) }
         }
-        return pruned
+        steps.append(Step(page: firstPage + commit / 4, data: Array(target[commit..<(commit + 4)])))
+        return steps
     }
 
     private static func alreadyHolds(_ area: [UInt8], _ step: Step) -> Bool {
         let offset = (step.page - firstPage) * 4
         guard offset >= 0, offset + 4 <= area.count else { return false }
         return Array(area[offset..<(offset + 4)]) == step.data
-    }
-
-    /// The write fence. Every page write passes through here first.
-    public static func isSafePage(_ page: Int, _ data: [UInt8]) -> Bool {
-        page >= firstPage && page <= lastNdefPage && data.count == 4
     }
 
     public static func hex(_ bytes: [UInt8]) -> String {

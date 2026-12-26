@@ -1,14 +1,13 @@
 @testable import NfcraftKit
 import XCTest
 
-/// An NTAG215 whose radio can be told to misbehave, in the manner of the
+/// An NTAG213, 215 or 216 whose radio can be told to misbehave, in the manner of the
 /// Android `LinkTest.Card`. Only the commands the app is allowed to issue are
 /// implemented; anything else fails the test, which is itself the check that
 /// the app issues nothing else. This is a fixture, never device evidence.
-final class SimulatedNTAG215: Type2Link {
-    static let pages = 135
-
-    var memory = [UInt8](repeating: 0, count: pages * 4)
+final class SimulatedCard: Type2Link {
+    let profile: TagProfile
+    var memory: [UInt8]
     var log: [String] = []
 
     var connects = 0
@@ -34,7 +33,7 @@ final class SimulatedNTAG215: Type2Link {
     /// READ of these pages never gets an answer.
     var silentReadPages: Set<Int> = []
     /// What GET_VERSION answers.
-    var version = Ndef.version
+    var version: [UInt8]
     /// Answer GET_VERSION differently once a WRITE has landed.
     var changeVersionOnWrite = false
     /// Suspend every exchange this long, so overlapping presentations overlap.
@@ -51,27 +50,32 @@ final class SimulatedNTAG215: Type2Link {
     /// staying silent on a wrong-length frame.
     var lenientLength = false
 
-    init() {
+    init(_ profile: TagProfile = .ntag215) {
+        self.profile = profile
+        version = profile.version
+        // Dynamic locks, CFG0, CFG1, PWD and PACK follow the user pages.
+        memory = [UInt8](repeating: 0, count: (profile.dynamicLockPage + 5) * 4)
         var head: [UInt8] = [0x04, 0x11, 0x22, 0x00, 0x33, 0x44, 0x55, 0x66,
-                             0x00, 0x00, 0x00, 0x00, 0xE1, 0x10, 0x3E, 0x00]
+                             0x00, 0x00, 0x00, 0x00] + profile.cc
         head[3] = 0x88 ^ head[0] ^ head[1] ^ head[2]
         head[8] = head[4] ^ head[5] ^ head[6] ^ head[7]
         memory.replaceSubrange(0..<16, with: head)
         // An empty NDEF TLV, as a factory card carries.
-        memory[16] = 0x03
-        memory[17] = 0x00
-        memory[18] = 0xFE
-        // CFG0 at page 0x83 with the factory AUTH0.
-        memory[0x83 * 4 + 3] = 0xFF
+        let blank: [UInt8] = (profile == .ntag213 ? Ndef.lockTLV : []) + [0x03, 0x00, 0xFE]
+        memory.replaceSubrange(16..<(16 + blank.count), with: blank)
+        // CFG0 follows the dynamic locks, with the factory AUTH0.
+        memory[configPage * 4 + 3] = 0xFF
     }
+
+    var configPage: Int { profile.dynamicLockPage + 1 }
 
     func page(_ page: Int) -> [UInt8] {
         Array(memory[(page * 4)..<(page * 4 + 4)])
     }
 
     var area: [UInt8] {
-        get { Array(memory[16..<(16 + Ndef.capacity)]) }
-        set { memory.replaceSubrange(16..<(16 + Ndef.capacity), with: newValue) }
+        get { Array(memory[16..<(16 + profile.capacity)]) }
+        set { memory.replaceSubrange(16..<(16 + profile.capacity), with: newValue) }
     }
 
     func connect() async throws {
@@ -87,7 +91,7 @@ final class SimulatedNTAG215: Type2Link {
 
     func transceive(_ framed: [UInt8]) async throws -> [UInt8] {
         exchanges += 1
-        if exchangeDelayMilliseconds > 0 { await Tag215.sleep(exchangeDelayMilliseconds) }
+        if exchangeDelayMilliseconds > 0 { await Tag21x.sleep(exchangeDelayMilliseconds) }
         if let leave = leaveAtExchange, exchanges >= leave {
             dead = true
         }
@@ -146,7 +150,7 @@ final class SimulatedNTAG215: Type2Link {
         case 0xA2:
             XCTAssertEqual(command.count, 6)
             let page = Int(command[1])
-            guard (Ndef.firstPage...Ndef.lastNdefPage).contains(page) else {
+            guard (Ndef.firstPage...profile.lastNdefPage).contains(page) else {
                 XCTFail("WRITE outside the NDEF fence: page \(page)")
                 throw LinkError("fence")
             }
@@ -161,10 +165,10 @@ final class SimulatedNTAG215: Type2Link {
                 writtenPages.append(page)
             }
             if changeVersionOnWrite {
-                version = [0x00, 0x04, 0x04, 0x02, 0x01, 0x00, 0x13, 0x03] // NTAG216
+                version = (profile == .ntag216 ? TagProfile.ntag215 : .ntag216).version
             }
             if mutateConfigOnWrite {
-                memory[0x83 * 4] = 0x40
+                memory[configPage * 4] = 0x40
             }
             if let limit = leaveAfterWrites, writtenPages.count >= limit {
                 dead = true

@@ -46,7 +46,7 @@ public enum Presentation {
 
     public enum Verdict: String, Equatable {
         // Nothing was written.
-        case refused, notNtag215, unexpectedGeometry, noDestination, framingUnconfirmed
+        case refused, unsupportedCard, unexpectedGeometry, noDestination, framingUnconfirmed
         case unfamiliarContent, occupiedWriteRegion, inspected, alreadyDone, cardMoved, busy
         // Something may have been written.
         case writeInterrupted, notConfirmed, readbackDiffers, identityChanged, failed
@@ -101,10 +101,10 @@ public enum Presentation {
     static func run(_ link: Type2Link,
                     _ request: Request,
                     framing choice: FramingChoice = .fixed(.platformHandlesCRC),
-                    pause: @escaping (Int) async -> Void = Tag215.sleep,
+                    pause: @escaping (Int) async -> Void = Tag21x.sleep,
                     onStruggling: (() -> Void)? = nil) async -> Outcome {
         let run = Run(request)
-        var card: Tag215?
+        var card: Tag21x?
         do {
             let framing: Framing
             switch choice {
@@ -114,8 +114,9 @@ public enum Presentation {
                 try await link.connect()
                 guard let found = await Framing.probe(link) else {
                     await link.disconnect()
-                    return run.finish(.notNtag215, "Not an NTAG215",
-                                      "No exact NTAG215 GET_VERSION answer under any command framing."
+                    return run.finish(.unsupportedCard, "Unsupported card",
+                                      "No exact NTAG213, NTAG215 or NTAG216 GET_VERSION answer under any"
+                                          + " command framing."
                                           + " Nothing was written.", nil)
                 }
                 framing = found
@@ -123,7 +124,7 @@ public enum Presentation {
             }
             run.framing = framing
             let framed: Type2Link = framing == .platformHandlesCRC ? link : FramedLink(link, framing: framing)
-            let opened = try await Tag215.open(framed, pause: pause)
+            let opened = try await Tag21x.open(framed, pause: pause)
             opened.onStruggling = onStruggling
             card = opened
             let outcome = try await run.handle(opened)
@@ -139,24 +140,24 @@ public enum Presentation {
                 return run.finish(.identityChanged, "Identity changed",
                                   "GET_VERSION changed after pages were written. Set this card aside.", card)
             }
-            return run.finish(.notNtag215, refusal.headline, refusal.detail, card)
-        } catch let fence as Tag215.FenceViolation {
+            return run.finish(.unsupportedCard, refusal.headline, refusal.detail, card)
+        } catch let fence as Tag21x.FenceViolation {
             await link.disconnect()
             return run.finish(.failed, "Failed",
-                              "Internal write fence refused page \(Tag215.hexPage(fence.page)). Set this card aside.",
+                              "Internal write fence refused page \(Tag21x.hexPage(fence.page)). Set this card aside.",
                               card)
-        } catch let gate as Tag215.NotInspected {
+        } catch let gate as Tag21x.NotInspected {
             await link.disconnect()
             return run.finish(.failed, "Failed",
                               "Internal check refused a \(gate.operation) before inspection. Set this card aside.",
                               card)
-        } catch let lost as Tag215.IdentityLost {
+        } catch let lost as Tag21x.IdentityLost {
             // The inspected card left and another answered. Nothing was sent
             // to the other card; the inspected one is where the plan stopped,
             // and its recovery record (bound to its own UID) stays valid.
             await link.disconnect()
             return run.lostContact(card, lost.description, refused: false)
-        } catch let rejected as Tag215.Rejected {
+        } catch let rejected as Tag21x.Rejected {
             await link.disconnect()
             return run.lostContact(card, rejected.description, refused: true)
         } catch {
@@ -182,23 +183,24 @@ public enum Presentation {
             self.request = request
         }
 
-        func handle(_ card: Tag215) async throws -> Outcome {
+        func handle(_ card: Tag21x) async throws -> Outcome {
             let before = try await card.inspect()
-            facts = ["uid    " + before.uidHex]
+            let profile = before.profile
+            facts = ["card   " + profile.name, "uid    " + before.uidHex]
             if let problem = before.unsafe {
                 return finish(.refused, "Refused", problem, card)
             }
 
             let original = try await card.readArea()
-            if original.count != Ndef.capacity {
+            if original.count != profile.capacity {
                 return finish(.unexpectedGeometry, "Unexpected geometry",
-                              "Read \(original.count) bytes where \(Ndef.capacity) were expected."
+                              "Read \(original.count) bytes where \(profile.capacity) were expected."
                                   + " Nothing was written.", card)
             }
             let held = Ndef.decodeArea(original)
 
             if request.inspectOnly {
-                let label = held ?? (Ndef.isEmpty(original) ? "(blank)" : "(content this app does not recognise)")
+                let label = held ?? (Ndef.isEmpty(original, profile: profile) ? "(blank)" : "(content this app does not recognise)")
                 facts.append("held   " + label)
                 return finish(.inspected, "Inspected",
                               held.map { "This card points at " + $0 } ?? "No recognisable URL record on this card.",
@@ -208,7 +210,7 @@ public enum Presentation {
             let target = request.destination
             let area: [UInt8]
             do {
-                area = try Ndef.encodeArea(target)
+                area = try Ndef.encodeArea(target, profile: profile, current: original)
             } catch let Ndef.EncodeError.invalid(problem), let Ndef.EncodeError.tooLarge(problem) {
                 return finish(.noDestination, "No destination", problem, card)
             }
@@ -218,13 +220,14 @@ public enum Presentation {
             // operation on this very card, page by page.
             var resumeFrom: RecoveryRecord?
             if let record = request.recovery, record.uid == before.uid, record.target == target,
-               Ndef.recoveryMatches(current: original, original: record.original, target: area) {
+               Ndef.recoveryMatches(current: original, original: record.original, target: area,
+                                    profile: profile) {
                 resumeFrom = record
             }
             let resumable = resumeFrom != nil && held != target
             let heldLabel = held
                 ?? (resumable ? "(an interrupted write by this app)"
-                    : Ndef.isEmpty(original) ? "(blank)" : "(content this app does not recognise)")
+                    : Ndef.isEmpty(original, profile: profile) ? "(blank)" : "(content this app does not recognise)")
             facts.append("held   " + heldLabel)
 
             if held == target {
@@ -234,7 +237,7 @@ public enum Presentation {
             }
 
             if !request.allowUnknown && !resumable {
-                if held == nil && !Ndef.isEmpty(original) {
+                if held == nil && !Ndef.isEmpty(original, profile: profile) {
                     return finish(.unfamiliarContent, "Unfamiliar content",
                                   "This card holds data this app does not recognise. Nothing was written."
                                       + " Turn on Overwrite unknown if you are sure it is yours.", card)
@@ -255,7 +258,7 @@ public enum Presentation {
             // The record keeps the area from before the *first* attempt, so a
             // card torn twice still resolves against its real previous content.
             pending = RecoveryRecord(uid: before.uid, original: resumeFrom?.original ?? original, target: target)
-            let plan = try Ndef.writePlan(target, current: original)
+            let plan = try Ndef.writePlan(target, current: original, profile: profile)
             for (i, step) in plan.enumerated() {
                 stage = .writing
                 try await card.writePage(step.page, step.data)
@@ -285,14 +288,14 @@ public enum Presentation {
             }
 
             verified = true
-            facts = ["uid    " + before.uidHex, "now    " + target, "before " + heldLabel]
+            facts = ["card   " + profile.name, "uid    " + before.uidHex, "now    " + target, "before " + heldLabel]
             return finish(resumable ? .finished : .written, resumable ? "Finished" : "Written",
                           "Verified by full readback. Remove the card.", card)
         }
 
         /// Losing the card means different things at different points in the
         /// plan. "Tap it again" is only honest before the first page write.
-        func lostContact(_ card: Tag215?, _ reason: String, refused: Bool) -> Outcome {
+        func lostContact(_ card: Tag21x?, _ reason: String, refused: Bool) -> Outcome {
             let because = " (" + reason + ")"
             switch stage {
             case .committed:
@@ -312,7 +315,7 @@ public enum Presentation {
             }
         }
 
-        func finish(_ verdict: Verdict, _ headline: String, _ detail: String, _ card: Tag215?) -> Outcome {
+        func finish(_ verdict: Verdict, _ headline: String, _ detail: String, _ card: Tag21x?) -> Outcome {
             var lines = facts
             if let card, card.struggled {
                 lines.append("link   " + card.effort + (card.readPath.isEmpty ? "" : " · " + card.readPath))
@@ -347,7 +350,7 @@ public final class Station {
     }
 
     public func present(_ request: Presentation.Request,
-                        pause: @escaping (Int) async -> Void = Tag215.sleep,
+                        pause: @escaping (Int) async -> Void = Tag21x.sleep,
                         onStruggling: (() -> Void)? = nil) async -> Presentation.Outcome {
         guard await gate.acquire() else {
             return Presentation.Outcome(verdict: .busy, headline: "Busy",

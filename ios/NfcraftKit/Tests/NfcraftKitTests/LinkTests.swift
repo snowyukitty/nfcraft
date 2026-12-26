@@ -8,13 +8,13 @@ import XCTest
 final class LinkTests: XCTestCase {
 
     func testCleanCardReadsAndWrites() async throws {
-        let card = SimulatedNTAG215()
-        let tag = try await Tag215.open(card, pause: noPause)
+        let card = SimulatedCard()
+        let tag = try await Tag21x.open(card, pause: noPause)
         let inspection = try await tag.inspect()
         XCTAssertNil(inspection.unsafe)
         XCTAssertEqual(inspection.uidHex, "04:11:22:33:44:55:66")
         let area = try await tag.readArea()
-        XCTAssertEqual(area.count, Ndef.capacity)
+        XCTAssertEqual(area.count, TagProfile.ntag215.capacity)
         try await tag.writePage(0x04, [0x03, 0x00, 0xD1, 0x01])
         XCTAssertEqual(card.page(0x04), [0x03, 0x00, 0xD1, 0x01])
         XCTAssertEqual(tag.effort, "")
@@ -22,14 +22,14 @@ final class LinkTests: XCTestCase {
     }
 
     func testTransientDropsAreRidden() async throws {
-        let card = SimulatedNTAG215()
+        let card = SimulatedCard()
         card.dropEvery = 3
         var warnings = 0
-        let tag = try await Tag215.open(card, pause: noPause)
+        let tag = try await Tag21x.open(card, pause: noPause)
         tag.onStruggling = { warnings += 1 }
         _ = try await tag.inspect()
         let area = try await tag.readArea()
-        XCTAssertEqual(area.count, Ndef.capacity)
+        XCTAssertEqual(area.count, TagProfile.ntag215.capacity)
         for step in try Ndef.writePlan("https://tgs.best") {
             try await tag.writePage(step.page, step.data)
         }
@@ -41,18 +41,18 @@ final class LinkTests: XCTestCase {
     }
 
     func testTruncatedAnswersAreRidden() async throws {
-        let card = SimulatedNTAG215()
+        let card = SimulatedCard()
         card.truncateEvery = 4
-        let tag = try await Tag215.open(card, pause: noPause)
+        let tag = try await Tag21x.open(card, pause: noPause)
         _ = try await tag.inspect()
         let area = try await tag.readArea()
-        XCTAssertEqual(area.count, Ndef.capacity)
+        XCTAssertEqual(area.count, TagProfile.ntag215.capacity)
     }
 
     func testSwallowedAckIsConfirmedByReadback() async throws {
-        let card = SimulatedNTAG215()
+        let card = SimulatedCard()
         card.swallowAcks = true
-        let tag = try await Tag215.open(card, pause: noPause)
+        let tag = try await Tag21x.open(card, pause: noPause)
         _ = try await tag.inspect()
         try await tag.writePage(0x05, [0x11, 0x22, 0x33, 0x44])
         XCTAssertEqual(card.page(0x05), [0x11, 0x22, 0x33, 0x44])
@@ -60,19 +60,19 @@ final class LinkTests: XCTestCase {
 
     func testSwallowedAckOverALostWriteFails() async throws {
         // Silence must never be read as success.
-        let card = SimulatedNTAG215()
+        let card = SimulatedCard()
         card.swallowAcks = true
         card.ignoreWrites = true
-        let tag = try await Tag215.open(card, pause: noPause)
+        let tag = try await Tag21x.open(card, pause: noPause)
         _ = try await tag.inspect()
         await assertThrows { try await tag.writePage(0x06, [1, 2, 3, 4]) }
     }
 
     func testRecoverableNakIsRetried() async throws {
-        let card = SimulatedNTAG215()
+        let card = SimulatedCard()
         card.nakWrites = 0x01
         card.nakBudget = 2
-        let tag = try await Tag215.open(card, pause: noPause)
+        let tag = try await Tag21x.open(card, pause: noPause)
         _ = try await tag.inspect()
         try await tag.writePage(0x07, [0xAA, 0, 0, 0])
         XCTAssertEqual(card.page(0x07), [0xAA, 0, 0, 0])
@@ -80,18 +80,18 @@ final class LinkTests: XCTestCase {
     }
 
     func testFinalNakIsNotRetried() async throws {
-        let card = SimulatedNTAG215()
+        let card = SimulatedCard()
         card.nakWrites = 0x00
         card.nakBudget = .max
-        let tag = try await Tag215.open(card, pause: noPause)
+        let tag = try await Tag21x.open(card, pause: noPause)
         _ = try await tag.inspect()
         await assertThrows { try await tag.writePage(0x08, [1, 2, 3, 4]) }
         XCTAssertEqual(card.writeCommands, 1, "the card was asked exactly once")
     }
 
     func testDeadLinkGivesUpAndSaysSo() async throws {
-        let card = SimulatedNTAG215()
-        let tag = try await Tag215.open(card, pause: noPause)
+        let card = SimulatedCard()
+        let tag = try await Tag21x.open(card, pause: noPause)
         _ = try await tag.inspect()
         card.dead = true
         await assertThrows { _ = try await tag.readArea() }
@@ -99,20 +99,20 @@ final class LinkTests: XCTestCase {
     }
 
     func testFastReadLadderFallsBackToPlainRead() async throws {
-        let card = SimulatedNTAG215()
+        let card = SimulatedCard()
         card.refuseFastRead = true
-        let tag = try await Tag215.open(card, pause: noPause)
+        let tag = try await Tag21x.open(card, pause: noPause)
         _ = try await tag.inspect()
         let area = try await tag.readArea()
-        XCTAssertEqual(area.count, Ndef.capacity)
+        XCTAssertEqual(area.count, TagProfile.ntag215.capacity)
         XCTAssertEqual(tag.readPath, "READ 4p")
     }
 
     func testFastReadLadderStepsDownToWhatTheLinkCarries() async throws {
-        let card = SimulatedNTAG215()
+        let card = SimulatedCard()
         card.maxResponseBytes = 40 // carries 8 pages, not 16
         card.answersWithCRC = false
-        let tag = try await Tag215.open(LimitHiding(card), pause: noPause)
+        let tag = try await Tag21x.open(LimitHiding(card), pause: noPause)
         _ = try await tag.inspect()
         let area = try await tag.readArea()
         XCTAssertEqual(area, card.area)
@@ -120,20 +120,20 @@ final class LinkTests: XCTestCase {
     }
 
     func testOpenRetriesAWeakFirstContact() async throws {
-        let card = SimulatedNTAG215()
+        let card = SimulatedCard()
         card.failConnects = 2
-        let tag = try await Tag215.open(card, pause: noPause)
+        let tag = try await Tag21x.open(card, pause: noPause)
         XCTAssertEqual(card.connects, 3)
         XCTAssertTrue(tag.struggled)
 
-        let hopeless = SimulatedNTAG215()
+        let hopeless = SimulatedCard()
         hopeless.failConnects = .max
-        await assertThrows { _ = try await Tag215.open(hopeless, pause: noPause) }
+        await assertThrows { _ = try await Tag21x.open(hopeless, pause: noPause) }
     }
 
     func testFenceSendsNothingOutsideTheNdefPages() async throws {
-        let card = SimulatedNTAG215()
-        let tag = try await Tag215.open(card, pause: noPause)
+        let card = SimulatedCard()
+        let tag = try await Tag21x.open(card, pause: noPause)
         for page in [0x02, 0x03, 0x80, 0x83, 0x84, 0x85] {
             await assertThrows { try await tag.writePage(page, [0, 0, 0, 0]) }
         }
@@ -143,23 +143,23 @@ final class LinkTests: XCTestCase {
     }
 
     func testNothingIsReadOrWrittenBeforeAnInspectionAllowsIt() async throws {
-        let card = SimulatedNTAG215()
-        let tag = try await Tag215.open(card, pause: noPause)
+        let card = SimulatedCard()
+        let tag = try await Tag21x.open(card, pause: noPause)
         await assertThrows { _ = try await tag.readArea() }
         await assertThrows { try await tag.writePage(0x05, [1, 2, 3, 4]) }
         XCTAssertEqual(card.exchanges, 0, "an uninspected card is sent nothing")
 
-        let other = SimulatedNTAG215()
+        let other = SimulatedCard()
         other.version = [0x00, 0x04, 0x04, 0x02, 0x01, 0x00, 0x0F, 0x03] // NTAG213
-        let foreign = try await Tag215.open(other, pause: noPause)
+        let foreign = try await Tag21x.open(other, pause: noPause)
         await assertThrows { _ = try await foreign.inspect() }
         await assertThrows { _ = try await foreign.readArea() }
         await assertThrows { try await foreign.writePage(0x05, [1, 2, 3, 4]) }
         XCTAssertEqual(other.log, ["VERSION"], "a wrong GET_VERSION is the last thing sent")
 
-        let locked = SimulatedNTAG215()
+        let locked = SimulatedCard()
         locked.memory[10] = 0x08
-        let refused = try await Tag215.open(locked, pause: noPause)
+        let refused = try await Tag21x.open(locked, pause: noPause)
         let inspection = try await refused.inspect()
         XCTAssertNotNil(inspection.unsafe)
         await assertThrows { try await refused.writePage(0x05, [1, 2, 3, 4]) }
@@ -167,27 +167,27 @@ final class LinkTests: XCTestCase {
     }
 
     func testUnsafeCardsAreNamed() async throws {
-        let locked = SimulatedNTAG215()
+        let locked = SimulatedCard()
         locked.memory[10] = 0x08
-        var tag = try await Tag215.open(locked, pause: noPause)
+        var tag = try await Tag21x.open(locked, pause: noPause)
         var inspection = try await tag.inspect()
         XCTAssertEqual(inspection.unsafe, "Lock bits are set. This app never clears or changes locks.")
 
-        let protected = SimulatedNTAG215()
+        let protected = SimulatedCard()
         protected.memory[0x83 * 4 + 3] = 0x10
-        tag = try await Tag215.open(protected, pause: noPause)
+        tag = try await Tag21x.open(protected, pause: noPause)
         inspection = try await tag.inspect()
         XCTAssertNotNil(inspection.unsafe)
 
-        let mirrored = SimulatedNTAG215()
+        let mirrored = SimulatedCard()
         mirrored.memory[0x83 * 4] = 0x40
-        tag = try await Tag215.open(mirrored, pause: noPause)
+        tag = try await Tag21x.open(mirrored, pause: noPause)
         inspection = try await tag.inspect()
         XCTAssertNotNil(inspection.unsafe)
 
-        let foreignCC = SimulatedNTAG215()
+        let foreignCC = SimulatedCard()
         foreignCC.memory[14] = 0x6D
-        tag = try await Tag215.open(foreignCC, pause: noPause)
+        tag = try await Tag21x.open(foreignCC, pause: noPause)
         inspection = try await tag.inspect()
         XCTAssertNotNil(inspection.unsafe)
     }
@@ -196,7 +196,7 @@ final class LinkTests: XCTestCase {
 
     func testProbeFindsEachPlatformFraming() async throws {
         for (appCRC, responseCRC) in [(true, false), (true, true), (false, false), (false, true)] {
-            let card = SimulatedNTAG215()
+            let card = SimulatedCard()
             card.requiresAppCRC = appCRC
             card.answersWithCRC = responseCRC
             let framing = await Framing.probe(card)
@@ -205,7 +205,7 @@ final class LinkTests: XCTestCase {
             XCTAssertTrue(card.log.allSatisfy { $0 == "VERSION" }, "the probe only sends GET_VERSION")
 
             let framed = FramedLink(card, framing: try XCTUnwrap(framing))
-            let tag = try await Tag215.open(framed, pause: noPause)
+            let tag = try await Tag21x.open(framed, pause: noPause)
             _ = try await tag.inspect()
             try await tag.writePage(0x05, [9, 8, 7, 6])
             XCTAssertEqual(card.page(0x05), [9, 8, 7, 6])
@@ -215,17 +215,17 @@ final class LinkTests: XCTestCase {
     }
 
     func testProbeOnSomethingElseFindsNothing() async {
-        let card = SimulatedNTAG215()
+        let card = SimulatedCard()
         card.dead = true
         let framing = await Framing.probe(card)
         XCTAssertNil(framing)
     }
 
     func testCorruptResponseCRCIsALinkErrorNotData() async throws {
-        let card = SimulatedNTAG215()
+        let card = SimulatedCard()
         card.answersWithCRC = true
         card.truncateEvery = 2 // a truncated framed answer no longer checks
-        let tag = try await Tag215.open(FramedLink(card, framing: Framing(appendsCRC: false, responseCarriesCRC: true)),
+        let tag = try await Tag21x.open(FramedLink(card, framing: Framing(appendsCRC: false, responseCarriesCRC: true)),
                                         pause: noPause)
         _ = try await tag.inspect()
         let area = try await tag.readArea()

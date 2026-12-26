@@ -3,7 +3,7 @@
 /// On an iPhone this is an `NFCMiFareTag` from an `NFCTagReaderSession`:
 /// `transceive` maps to `sendMiFareCommand(commandPacket:)`, which appends the
 /// CRC itself, and `connect` to `session.connect(to:)`. In tests it is a
-/// simulated NTAG215 that can be told to misbehave. Nothing in this package
+/// simulated card that can be told to misbehave. Nothing in this package
 /// imports Core NFC, so the decision logic is exercised without a phone.
 public protocol Type2Link: AnyObject {
     /// Establish (or re-establish) the link to the tag in the field.
@@ -31,18 +31,18 @@ public struct Refusal: Error, Equatable {
     public let detail: String
 }
 
-/// NTAG215 command layer, ported from the Android `Tag215.java`.
+/// NTAG213/215/216 command layer, ported from the Android `Tag21x.java`.
 ///
 /// The safety checks are a port of `Inspection.require_safe()` in
-/// `nfcraft/adapters/base.py`. Nothing here can write outside pages
-/// 0x04..0x7F, and no command that changes locks, configuration, password or
+/// `nfcraft/adapters/base.py`. Nothing here can write outside the NDEF pages
+/// of the identified profile, and no command that changes locks, configuration, password or
 /// the capability container exists at all — not disabled, absent.
 ///
 /// Every exchange is attempted more than once, first plainly and then after
 /// re-establishing the link. Reads are idempotent; a four-byte page write is
 /// too, and a write whose answer was lost is settled by reading the page back
 /// rather than by assuming either outcome.
-public final class Tag215 {
+public final class Tag21x {
 
     /// Attempts per exchange. The first is plain; from the third on, the link
     /// is re-established first.
@@ -53,6 +53,9 @@ public final class Tag215 {
 
     /// The identity and protected configuration this app reads but never writes.
     public struct Inspection: Equatable {
+        public let profile: TagProfile
+        /// Both UID block-check bytes agree. This is not an authenticity check.
+        public let validBCC: Bool
         public let version: [UInt8]
         public let uid: [UInt8]
         public let cc: [UInt8]
@@ -63,11 +66,11 @@ public final class Tag215 {
 
         /// Why this card must not be written, or nil when it is safe.
         public var unsafe: String? {
-            if version != Ndef.version {
-                return "Exact NTAG215 GET_VERSION response is required; no geometry guessing."
+            if version != profile.version {
+                return "An exact \(profile.name) GET_VERSION response is required; no geometry guessing."
             }
-            if cc != Ndef.cc {
-                return "Expected writable factory NTAG215 capability container E1103E00."
+            if cc != profile.cc {
+                return "Expected the writable factory \(profile.name) capability container \(Ndef.hex(profile.cc))."
             }
             if staticLocks.contains(where: { $0 != 0 }) || dynamicLocks.contains(where: { $0 != 0 }) {
                 return "Lock bits are set. This app never clears or changes locks."
@@ -78,7 +81,7 @@ public final class Tag215 {
             if cfg0[0] & 0xC0 != 0 || cfg1[0] != 0 {
                 return "Mirroring, counters, access limits or config locking are not supported."
             }
-            if uid.count != 7 || uid[0] != 0x04 {
+            if !validBCC || uid.count != 7 || uid[0] != 0x04 {
                 return "Expected an NXP-style 7-byte UID. This is not an authenticity check."
             }
             return nil
@@ -140,7 +143,7 @@ public final class Tag215 {
 
     /// Opens the link, giving a weak first contact more than one chance.
     public static func open(_ link: Type2Link,
-                            pause: @escaping (Int) async -> Void = Tag215.sleep) async throws -> Tag215 {
+                            pause: @escaping (Int) async -> Void = Tag21x.sleep) async throws -> Tag21x {
         var last: Error?
         for attempt in 0..<attempts {
             if attempt > 0 {
@@ -149,7 +152,7 @@ public final class Tag215 {
             }
             do {
                 try await link.connect()
-                return Tag215(link: link, retriesSoFar: attempt, pause: pause)
+                return Tag21x(link: link, retriesSoFar: attempt, pause: pause)
             } catch {
                 last = error
             }
@@ -180,7 +183,7 @@ public final class Tag215 {
     /// reconnects part-way, whatever was read before belongs to a tag that may
     /// have left, so the inspection starts again from GET_VERSION.
     public func inspect() async throws -> Inspection {
-        for _ in 0..<Tag215.attempts {
+        for _ in 0..<Tag21x.attempts {
             do {
                 return try await inspectOnce()
             } catch is ConnectionChanged {
@@ -200,16 +203,22 @@ public final class Tag215 {
         // The connection that answered GET_VERSION is the only one the
         // page reads below may use.
         let start = generation
-        if version != Ndef.version {
-            throw Refusal(headline: "Not an NTAG215",
-                          detail: "GET_VERSION does not match NTAG215, so no further pages were read.")
+        guard let profile = TagProfile.identify(version) else {
+            throw Refusal(headline: "Unsupported card",
+                          detail: "GET_VERSION does not match NTAG213, NTAG215 or NTAG216,"
+                              + " so no further pages were read.")
+        }
+        if let baseline, baseline.profile != profile {
+            // Its high pages mean something else, so they are not read either.
+            throw Refusal(headline: "Card type changed",
+                          detail: "The card now answers as another model, so no further pages were read.")
         }
         let head = try await exchange([0x30, 0x00], expected: 16, identityRead: true, sameConnection: true)
-        let tail = try await exchange([0x30, 0x82], expected: 16, identityRead: true, sameConnection: true)
+        let tail = try await exchange([0x30, UInt8(profile.dynamicLockPage)], expected: 16, identityRead: true, sameConnection: true)
         if generation != start {
             throw ConnectionChanged()
         }
-        let inspection = Tag215.inspection(version, head, tail)
+        let inspection = Tag21x.inspection(profile, head, tail)
         if let baseline {
             // A later inspection is a comparison; it proves this
             // connection only when it matches.
@@ -221,8 +230,11 @@ public final class Tag215 {
         return inspection
     }
 
-    private static func inspection(_ version: [UInt8], _ head: [UInt8], _ tail: [UInt8]) -> Inspection {
-        Inspection(version: version,
+    private static func inspection(_ profile: TagProfile, _ head: [UInt8], _ tail: [UInt8]) -> Inspection {
+        Inspection(profile: profile,
+                   validBCC: head[3] == 0x88 ^ head[0] ^ head[1] ^ head[2]
+                       && head[8] == head[4] ^ head[5] ^ head[6] ^ head[7],
+                   version: profile.version,
                    uid: Array(head[0..<3]) + Array(head[4..<8]),
                    cc: Array(head[12..<16]),
                    staticLocks: Array(head[10..<12]),
@@ -231,14 +243,14 @@ public final class Tag215 {
                    cfg1: Array(tail[8..<12]))
     }
 
-    /// The whole CC-advertised NDEF area: pages 0x04..0x7F, 496 bytes. A chunk
+    /// The whole CC-advertised NDEF area of the identified profile. A chunk
     /// size this link will not carry walks down — 16, 8, 4 pages — before
     /// plain four-page READs take over.
     public func readArea() async throws -> [UInt8] {
-        guard baseline != nil else { throw NotInspected(operation: "read") }
+        guard let profile = baseline?.profile else { throw NotInspected(operation: "read") }
         while fastReadPages >= 4 {
             do {
-                let area = try await fastReadArea(fastReadPages)
+                let area = try await fastReadArea(fastReadPages, profile)
                 readPath = "FAST_READ \(fastReadPages)p"
                 return area
             } catch let lost as IdentityLost {
@@ -248,19 +260,21 @@ public final class Tag215 {
             }
         }
         var out: [UInt8] = []
-        out.reserveCapacity(Ndef.capacity)
-        for page in stride(from: Ndef.firstPage, through: Ndef.lastNdefPage, by: 4) {
-            out += try await read(page)
+        out.reserveCapacity(profile.capacity)
+        for page in stride(from: Ndef.firstPage, through: profile.lastNdefPage, by: 4) {
+            // READ always answers four pages; NTAG216's last one reaches past
+            // the NDEF area, and those bytes are dropped.
+            out += try await read(page).prefix(profile.capacity - out.count)
         }
         readPath = "READ 4p"
         return out
     }
 
-    private func fastReadArea(_ perCall: Int) async throws -> [UInt8] {
+    private func fastReadArea(_ perCall: Int, _ profile: TagProfile) async throws -> [UInt8] {
         var out: [UInt8] = []
-        out.reserveCapacity(Ndef.capacity)
-        for page in stride(from: Ndef.firstPage, through: Ndef.lastNdefPage, by: perCall) {
-            let end = min(Ndef.lastNdefPage, page + perCall - 1)
+        out.reserveCapacity(profile.capacity)
+        for page in stride(from: Ndef.firstPage, through: profile.lastNdefPage, by: perCall) {
+            let end = min(profile.lastNdefPage, page + perCall - 1)
             out += try await exchange([0x3A, UInt8(page), UInt8(end)], expected: (end - page + 1) * 4,
                                       identityRead: false)
         }
@@ -277,17 +291,19 @@ public final class Tag215 {
     /// (parity/CRC) and 5h (EEPROM write) are retried; 0h and 4h are the card
     /// refusing and stop the run.
     public func writePage(_ page: Int, _ data: [UInt8]) async throws {
-        guard Ndef.isSafePage(page, data) else {
+        // Before an inspection the widest fence still applies, and the check
+        // below then refuses the write altogether.
+        guard (baseline?.profile ?? .ntag216).isSafePage(page, data) else {
             throw FenceViolation(page: page, length: data.count)
         }
         if identityLost { throw IdentityLost() }
         guard let baseline, baseline.unsafe == nil else { throw NotInspected(operation: "write") }
         let command: [UInt8] = [0xA2, UInt8(page)] + data
         var last: Error?
-        for attempt in 0..<Tag215.attempts {
+        for attempt in 0..<Tag21x.attempts {
             if attempt > 0 {
                 struggled(1)
-                await pause(Tag215.backoff(attempt))
+                await pause(Tag21x.backoff(attempt))
                 if attempt > 1, !(await reconnect()) {
                     continue
                 }
@@ -313,9 +329,9 @@ public final class Tag215 {
                         return
                     }
                     if answer != 0x01 && answer != 0x05 {
-                        throw Rejected(description: "The card refused the write to page \(Tag215.hexPage(page)) (NAK \(answer)).")
+                        throw Rejected(description: "The card refused the write to page \(Tag21x.hexPage(page)) (NAK \(answer)).")
                     }
-                    last = LinkError("The card answered NAK \(answer) for page \(Tag215.hexPage(page)).")
+                    last = LinkError("The card answered NAK \(answer) for page \(Tag21x.hexPage(page)).")
                     continue
                 }
                 // Nothing came back: an ACK not surfaced and a swallowed NAK
@@ -323,7 +339,7 @@ public final class Tag215 {
                 if try await pageHolds(page, data) {
                     return
                 }
-                last = LinkError("Page \(Tag215.hexPage(page)) did not take the write"
+                last = LinkError("Page \(Tag21x.hexPage(page)) did not take the write"
                     + " (no acknowledgement, and the page read back differently).")
             } catch let rejected as Rejected {
                 throw rejected
@@ -333,7 +349,7 @@ public final class Tag215 {
                 last = error
             }
         }
-        throw last ?? LinkError("Page \(Tag215.hexPage(page)) was not written.")
+        throw last ?? LinkError("Page \(Tag21x.hexPage(page)) was not written.")
     }
 
     /// A card that answered, and said no. Never retried: the answer will not change.
@@ -341,7 +357,7 @@ public final class Tag215 {
         public let description: String
     }
 
-    /// A write outside the four-byte NDEF pages 0x04..0x7F was asked for. Only
+    /// A write outside the profile's four-byte NDEF pages was asked for. Only
     /// a bug can get here; nothing is sent to the card.
     public struct FenceViolation: Error, Equatable {
         public let page: Int
@@ -360,7 +376,7 @@ public final class Tag215 {
         try await proveIdentity()
         let echo = try await link.transceive([0x30, UInt8(page)])
         guard echo.count == 16 else {
-            throw LinkError("READ of page \(Tag215.hexPage(page)) returned \(echo.count) bytes, not 16.")
+            throw LinkError("READ of page \(Tag21x.hexPage(page)) returned \(echo.count) bytes, not 16.")
         }
         return Array(echo[0..<4]) == data
     }
@@ -378,10 +394,10 @@ public final class Tag215 {
                           sameConnection: Bool = false) async throws -> [UInt8] {
         if identityLost { throw IdentityLost() }
         var last: Error?
-        for attempt in 0..<Tag215.attempts {
+        for attempt in 0..<Tag21x.attempts {
             if attempt > 0 {
                 struggled(1)
-                await pause(Tag215.backoff(attempt))
+                await pause(Tag21x.backoff(attempt))
                 if attempt > 1, !(await reconnect()) {
                     continue
                 }
@@ -437,12 +453,13 @@ public final class Tag215 {
         try require(version == baseline.version)
         let head = try await link.transceive([0x30, 0x00])
         guard head.count == 16 else { throw LinkError("Identity check: READ 0x00 was cut short.") }
-        let partial = Tag215.inspection(version, head, [UInt8](repeating: 0, count: 16))
-        try require(partial.uid == baseline.uid && partial.cc == baseline.cc
+        let partial = Tag21x.inspection(baseline.profile, head, [UInt8](repeating: 0, count: 16))
+        try require(partial.uid == baseline.uid && partial.validBCC == baseline.validBCC
+                    && partial.cc == baseline.cc
                     && partial.staticLocks == baseline.staticLocks)
-        let tail = try await link.transceive([0x30, 0x82])
-        guard tail.count == 16 else { throw LinkError("Identity check: READ 0x82 was cut short.") }
-        try require(Tag215.inspection(version, head, tail) == baseline)
+        let tail = try await link.transceive([0x30, UInt8(baseline.profile.dynamicLockPage)])
+        guard tail.count == 16 else { throw LinkError("Identity check: the configuration READ was cut short.") }
+        try require(Tag21x.inspection(baseline.profile, head, tail) == baseline)
         provenGeneration = generation
     }
 

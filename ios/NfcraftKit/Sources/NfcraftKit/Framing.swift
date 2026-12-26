@@ -44,7 +44,7 @@ public struct Framing: Equatable, CustomStringConvertible {
 
     /// Sends GET_VERSION — which changes nothing on any Type 2 tag — first
     /// as a bare command, then with an app-supplied CRC, and accepts only the
-    /// exact NTAG215 version (optionally followed by a valid response CRC).
+    /// exact version of a supported profile (optionally followed by a valid response CRC).
     ///
     /// The bare frame goes first on purpose. A tag never answers a frame whose
     /// CRC is missing, so if the bare command is answered the platform must
@@ -52,7 +52,7 @@ public struct Framing: Equatable, CustomStringConvertible {
     /// own CRC would deliver `60 F8 32` plus a second CRC, and a tag lenient
     /// about trailing bytes would still answer — after which every WRITE would
     /// carry two stray bytes. Returns nil when neither frame is answered
-    /// exactly: not an NTAG215, or a link too weak to tell, and either way
+    /// exactly: not a supported card, or a link too weak to tell, and either way
     /// nothing may be written.
     public static func probe(_ link: Type2Link, attempts: Int = 4) async -> Framing? {
         // Every bare attempt is spent before any CRC-carrying one, so a
@@ -62,11 +62,10 @@ public struct Framing: Equatable, CustomStringConvertible {
             let command: [UInt8] = appendsCRC ? CRCA.append([0x60]) : [0x60]
             for _ in 0..<attempts {
                 guard let response = try? await link.transceive(command) else { continue }
-                if response == Ndef.version {
+                if TagProfile.identify(response) != nil {
                     return Framing(appendsCRC: appendsCRC, responseCarriesCRC: false)
                 }
-                if response.count == Ndef.version.count + 2, CRCA.isValid(response),
-                   Array(response.prefix(Ndef.version.count)) == Ndef.version {
+                if CRCA.isValid(response), TagProfile.identify(Array(response.dropLast(2))) != nil {
                     return Framing(appendsCRC: appendsCRC, responseCarriesCRC: true)
                 }
             }

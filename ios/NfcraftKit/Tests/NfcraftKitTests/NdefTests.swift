@@ -21,14 +21,14 @@ final class NdefTests: XCTestCase {
 
     func testRoundTripAndEmptiness() throws {
         for url in Self.urls {
-            var full = [UInt8](repeating: 0, count: Ndef.capacity)
+            var full = [UInt8](repeating: 0, count: TagProfile.ntag215.capacity)
             let area = try Ndef.encodeArea(url)
             full.replaceSubrange(0..<area.count, with: area)
             XCTAssertEqual(Ndef.decodeArea(full), url)
             XCTAssertFalse(Ndef.isEmpty(full))
         }
-        XCTAssertTrue(Ndef.isEmpty([UInt8](repeating: 0, count: Ndef.capacity)))
-        XCTAssertFalse(Ndef.isEmpty([UInt8](repeating: 0, count: Ndef.capacity - 1)))
+        XCTAssertTrue(Ndef.isEmpty([UInt8](repeating: 0, count: TagProfile.ntag215.capacity)))
+        XCTAssertFalse(Ndef.isEmpty([UInt8](repeating: 0, count: TagProfile.ntag215.capacity - 1)))
     }
 
     func testEncoderRefusesInvalidAndOversized() {
@@ -38,7 +38,7 @@ final class NdefTests: XCTestCase {
     }
 
     func testDecodeRejectsForeignAndMalformedRecords() throws {
-        var area = [UInt8](repeating: 0, count: Ndef.capacity)
+        var area = [UInt8](repeating: 0, count: TagProfile.ntag215.capacity)
         let good = try Ndef.encodeArea("https://tgs.best")
         area.replaceSubrange(0..<good.count, with: good)
         var wrongPrefix = area
@@ -58,7 +58,7 @@ final class NdefTests: XCTestCase {
 
     func testRecoveryMatchesOnlyThisOperationsPages() throws {
         let target = try Ndef.encodeArea("https://tgs.best/next")
-        var original = [UInt8](repeating: 0, count: Ndef.capacity)
+        var original = [UInt8](repeating: 0, count: TagProfile.ntag215.capacity)
         let old = try Ndef.encodeArea("https://tgs.best/")
         original.replaceSubrange(0..<old.count, with: old)
         original[300] = 0x77
@@ -80,12 +80,12 @@ final class NdefTests: XCTestCase {
     }
 
     func testFenceAcceptsOnlyNdefPages() {
-        XCTAssertTrue(Ndef.isSafePage(0x04, [0, 0, 0, 0]))
-        XCTAssertTrue(Ndef.isSafePage(0x7F, [0, 0, 0, 0]))
+        XCTAssertTrue(TagProfile.ntag215.isSafePage(0x04, [0, 0, 0, 0]))
+        XCTAssertTrue(TagProfile.ntag215.isSafePage(0x7F, [0, 0, 0, 0]))
         for page in [0x00, 0x02, 0x03, 0x80, 0x82, 0x83, 0x84, 0x85, 0x86] {
-            XCTAssertFalse(Ndef.isSafePage(page, [0, 0, 0, 0]), "page \(page)")
+            XCTAssertFalse(TagProfile.ntag215.isSafePage(page, [0, 0, 0, 0]), "page \(page)")
         }
-        XCTAssertFalse(Ndef.isSafePage(0x04, [0, 0, 0]))
+        XCTAssertFalse(TagProfile.ntag215.isSafePage(0x04, [0, 0, 0]))
     }
 
     // MARK: Pruned plan — a port of PlanTest.java
@@ -94,7 +94,7 @@ final class NdefTests: XCTestCase {
         var checks = 0
         for url in Self.urls {
             let target = try Ndef.encodeArea(url)
-            var factory = [UInt8](repeating: 0, count: Ndef.capacity)
+            var factory = [UInt8](repeating: 0, count: TagProfile.ntag215.capacity)
             factory[0] = 0x03; factory[2] = 0xFE
             let full = try Ndef.writePlan(url)
             XCTAssertEqual(try Ndef.writePlan(url, current: factory).count, full.count)
@@ -107,7 +107,7 @@ final class NdefTests: XCTestCase {
                 try check(url, apply(factory, full.filter { _ in rng.next() & 1 == 1 }[...]), target); checks += 1
             }
             var noisy = apply(factory, full[...])
-            noisy[Ndef.capacity - 1] = 0xAD
+            noisy[TagProfile.ntag215.capacity - 1] = 0xAD
             try check(url, noisy, target); checks += 1
         }
         XCTAssertGreaterThan(checks, 1000)
@@ -120,7 +120,7 @@ final class NdefTests: XCTestCase {
         XCTAssertEqual(commit.data[1], target[1], "the last step must carry the real length")
         var progressive = card
         for step in pruned.dropLast() {
-            XCTAssertTrue(Ndef.isSafePage(step.page, step.data))
+            XCTAssertTrue(TagProfile.ntag215.isSafePage(step.page, step.data))
             progressive = apply(progressive, [step][...])
             XCTAssertEqual(progressive[1], 0, "mid-plan the card advertised a length it cannot back")
         }
