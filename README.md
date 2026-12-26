@@ -30,7 +30,8 @@ No Internet permission, account, ads or analytics. English, 繁體中文 and 日
 **Where it stands.** Android 0.7.0 passes its automated tests with simulated
 cards. This version has not yet been tried with a physical card; the earlier
 0.2.0 wrote dozens of NTAG215 cards on two phones. Try a finished card with
-another phone before you hand it out.
+another phone before you hand it out. An [iPhone app](ios/README.md) exists too, so
+far only in a Simulator with a pretend card.
 
 There is also a Windows workshop for batches of NTAG215 cards, with a USB reader,
 a durable journal and an interface for AI agents that can prepare work but never
@@ -73,6 +74,7 @@ This release adds safer legacy-data handling, stricter public exports, an occupi
 | Desktop window / tray integration | Unsigned Windows portable build; browser/native lifecycle tested on this host; clean-machine and tray-menu visual QA outstanding |
 | Public card page and contact.vcf | Shared recipient renderer; real local Worker/D1 and narrow-browser tests pass; **not remotely deployed** |
 | Android phone writer (`android/`) | 0.7.0 single-card tool for NTAG213/215/216 in three languages; tested with simulated cards, physical check of this version outstanding |
+| iPhone writer (`ios/`) | 0.1.0, same cards and languages; compiles for iPhone and is walked through in a Simulator; never run on an iPhone |
 | Permanent locking, password changes, arbitrary rewrites | Deliberately absent |
 | Signed installer, automatic cloud synchronization, multilingual UI, public AI chat | Not included in v0.1 |
 

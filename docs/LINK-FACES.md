@@ -1,7 +1,7 @@
 # Link faces, version 1
 
-Blank NFC cards look identical. In the Android app each link has its own lantern
-face, so a person can match a card, a line in Recent and a printed label.
+Blank NFC cards look identical. In the phone apps each link has its own lantern
+face, the same on Android and iPhone, so a person can match a card, a line in Recent and a printed label.
 
 **It is a memory aid, not a security feature.** There are 119 faces. With five
 links, two share a face about 8% of the time; with ten, about 32%. Labels
@@ -23,7 +23,8 @@ would be a version 2 beside this one.
 4. Eyes are `face mod 6`, the mouth is `face / 6 mod 5`, the crown is `face / 30`.
 
 Face 0 is the app's own and means "no link". Shapes are in
-[`FaceArt.java`](../android/app/src/main/java/app/nfcraft/FaceArt.java).
+[`FaceArt.java`](../android/app/src/main/java/app/nfcraft/FaceArt.java) and
+[`FaceArt.swift`](../ios/App/FaceArt.swift).
 
 | Link | Face |
 | --- | --- |

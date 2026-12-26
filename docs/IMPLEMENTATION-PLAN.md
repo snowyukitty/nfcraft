@@ -109,9 +109,9 @@ These are **next-agent tasks**, not a list of completed features. Follow current
   listing/privacy drafts and individual-account enrollment guide. Still needs
   account verification, final public contacts/privacy URLs, owner-managed key,
   real device media, physical NFC acceptance and Google closed testing.
-- MBL04 next iOS slice: acquire access to a compatible Mac and NFC iPhone,
-  prototype exact NTAG215/Core NFC commands read-only, then port encoder and
-  safety/readback semantics with shared vectors. No iOS build exists yet.
+- MBL04 iPhone app built and walked through in a Simulator on a hosted Mac
+  (`ios/`). Next: an NFC iPhone and an Apple Developer membership for the
+  read-only steps of the device spike in `ios/README.md`.
 
 See `STORE-RELEASE.md`. These are standalone mobile tasks; A02's paired station
 architecture remains separate. Do not deploy the local desktop API for phones.

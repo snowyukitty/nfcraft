@@ -49,7 +49,8 @@ and physical NTAG213/215/216 acceptance remain pending. See the
 | Public privacy/support URLs and developer identity | Owner input and hosting needed |
 | Feature graphic | Prepared: 1024 x 500 opaque RGB, visually reviewed |
 | Android physical acceptance and real store screenshots | NOT_RUN / outstanding |
-| iOS application, entitlement, archive, signing, TestFlight | Not implemented |
+| iPhone app and entitlement | Compiles unsigned on a hosted Mac; Simulator only. See [the guide](../ios/store/app-store-guide.md) |
+| iPhone archive, signing, TestFlight | NOT_RUN; needs the membership and a device |
 
 ## Google Play: individual account first
 

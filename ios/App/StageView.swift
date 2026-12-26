@@ -32,7 +32,7 @@ struct StageView: View {
         .aspectRatio(StageActor.size.width / StageActor.size.height, contentMode: .fit)
         .overlay {
             // The light reaches past the drawing, so the paper under it must too.
-            picture.padding(-StageView.spill).allowsHitTesting(false)
+            picture.padding(-spill).allowsHitTesting(false)
         }
         .contentShape(Rectangle())
         .onTapGesture {
@@ -50,12 +50,15 @@ struct StageView: View {
 }
 
 private extension StageView {
-    static let spill: CGFloat = 90
+    /// Every frame is drawn afresh, so it is no larger and no more frequent than
+    /// what is on it needs: only light spreads, and waiting moves slowly.
+    var spill: CGFloat { scene.isLit ? 90 : 0 }
+    var pace: TimeInterval { scene.isSeeking || scene.isHolding ? 1 / 30 : 1 / 60 }
 
     var picture: some View {
-        TimelineView(.animation(minimumInterval: nil, paused: resting || reduceMotion || frozen != nil)) { timeline in
+        TimelineView(.animation(minimumInterval: pace, paused: resting || reduceMotion || frozen != nil)) { timeline in
             Canvas { context, size in
-                let time = frozen ?? (reduceMotion ? 60 : nil), spill = StageView.spill
+                let time = frozen ?? (reduceMotion ? 60 : nil)
                 context.withCGContext { c in
                     c.translateBy(x: spill, y: spill)
                     actor.draw(c, CGSize(width: size.width - 2 * spill, height: size.height - 2 * spill),

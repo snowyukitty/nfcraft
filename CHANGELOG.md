@@ -1,9 +1,15 @@
 # Changelog
 
-## iPhone core — unreleased
+## iPhone app 0.1.0 — unreleased
 
-- NTAG213 and NTAG216 join NTAG215, with the same exact profiles as Android.
-  Tested on simulated cards on a hosted Mac. There is still no iPhone app.
+- The iPhone app exists: the same card, lantern, faces and three languages as
+  Android, drawn for a phone that reads at its top edge and only when asked.
+- NTAG213, NTAG215 and NTAG216, with the same exact profiles as Android.
+- After an interrupted write the reader stays on for that one card. No other card
+  is written, and a permission to replace that ran out is asked for again.
+- Labels print through iOS. Links move between iPhone and Android as text.
+- It compiles for iPhone and is walked through in a Simulator with a pretend card.
+  It has never run on an iPhone or touched a real card.
 
 ## Android 0.7.0 — 2026-12-26
 

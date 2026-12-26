@@ -1,16 +1,21 @@
 # nfcraft — current project state
 
-Updated: 2026-12-26 (Asia/Tokyo). Desktop version: **0.2.2**; Android version: **0.7.0**. Treat this file as the index for the next agent, not as evidence in place of test logs.
+Updated: 2026-12-27 (Asia/Tokyo). Desktop version: **0.2.2**; Android version: **0.7.0**. Treat this file as the index for the next agent, not as evidence in place of test logs.
 
-## iPhone core: three card types — 2026-12-26
+## iPhone app — 2026-12-27
 
-The owner wants the App Store as well as Google Play. `ios/NfcraftKit` now knows
-NTAG213, NTAG215 and NTAG216 with Android's exact profiles and page-by-page
-recovery record. `simulated`: 79 Swift tests and Python parity pass on a hosted
-Mac (`ios-core` in CI). **There is still no iPhone app**: next is the app target
-and Core NFC adapter, compiled on the hosted Mac, then the device spike in
-[ios/README](../ios/README.md), which needs an iPhone and a paid Apple developer
-membership.
+`ios/` now holds a complete iPhone app beside the core: Core NFC reader, all
+screens, labels, three languages. See [ios/README](../ios/README.md) and the
+[session report](../reports/2026-12-27-ios-app/REPORT.md).
+
+- `simulated`: core tests, a release build for iPhone without signing, and visits
+  through every screen in the Simulator, all on a hosted Mac (`ios-core`,
+  `ios-app`, `ios-walk` in CI).
+- `NOT_RUN`: any iPhone, any real card, Core NFC itself, a printed label,
+  VoiceOver by ear.
+- Next: an iPhone with NFC and an Apple Developer membership, both the owner's to
+  decide, then the read-only steps of the device spike.
+  [The way to the App Store](../ios/store/app-store-guide.md) lists the rest.
 
 The review found one more case that Android shares: after a lost first page, a
 clean read of it and a refused retry, the record still counts that page as
@@ -333,10 +338,9 @@ No `.git` existed in the handoff. A local `work/local-bootstrap` branch was init
 | Public export review | Implemented with stale-content refusal and shared-profile warning; not deployment/receipt tracking |
 | Multiple profiles, advanced labels, multilingual UI | Backlog, not shipped |
 | Android writing app | Native standalone nfcraft 0.5.0 in `android/`; NTAG213/215/216 profiles and local tests pass; installation signer and physical acceptance gates remain open |
-| iPhone writing app | Not implemented; Core NFC prototype and Mac/iPhone validation required |
+| iPhone writing app | App in `ios/`, compiled and walked through in a Simulator only; no iPhone or card yet |
 
 | Android writing app | Native standalone nfcraft 0.3.0 in `android/`; local history/build tests pass; physical release acceptance outstanding |
-| iPhone writing app | Platform-neutral core in `ios/NfcraftKit` checked off-device; no app target, Core NFC adapter, Xcode build or device test |
 | Signed installer, auto-update, physical write protection | Not implemented |
 
 `docs/TEST-REPORT.md` is the current evidence summary. Original prototype screenshots/results live in `docs/history/v0.1.0/`; they are explicitly historical, not fresh nfcraft UI or hardware results.

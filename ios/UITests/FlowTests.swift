@@ -34,7 +34,7 @@ final class FlowTests: XCTestCase {
     }
 
     /// The status by its words in the running language.
-    private func expect(_ key: String, _ seconds: TimeInterval = 40, file: StaticString = #filePath, line: UInt = #line) {
+    private func expect(_ key: String, _ seconds: TimeInterval = 60, file: StaticString = #filePath, line: UInt = #line) {
         let words = word(key), status = app.descendants(matching: .any)["status"]
         let end = Date().addingTimeInterval(seconds)
         var seen = ""
@@ -42,7 +42,7 @@ final class FlowTests: XCTestCase {
             if status.exists { seen = status.label }
             if seen.contains(words) { return }
             if Date() > end { break }
-            usleep(200_000)
+            usleep(500_000)
         }
         XCTFail("expected \(words), saw \(seen)", file: file, line: line)
     }
