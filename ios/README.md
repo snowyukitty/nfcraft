@@ -23,11 +23,11 @@ Deliberate differences from the Android writer, each pinned by a test:
 
 - **Resuming a torn write needs a recovery record.** The staged header
   `03 00 D1 01` is identical for every destination, so on its own it proves
-  nothing. An interrupted write returns `Outcome.recovery` (UID, the area
-  before the first write, and the destination); the app keeps it on the device
-  and passes it back. A card resumes without the override only when every page
-  is attributable to that record, as `recovery_matches()` checks in the Python
-  engine.
+  nothing. An interrupted write returns `Outcome.recovery`; the app keeps it on
+  the device and passes it back. As on Android, `RecoveryRecord` follows the
+  write page by page, so a card resumes without the override only when it holds
+  exactly what was confirmed, plus at most the one page whose answer was lost.
+  A card that failed its proof stays distrusted.
 - **The command layer gates itself.** `Tag21x` refuses to read the user area
   before an exact GET_VERSION, and to write before an inspection that passed.
 - **A reconnect must find the same card.** A retry may re-establish the link,
@@ -48,6 +48,8 @@ Deliberate differences from the Android writer, each pinned by a test:
   and the check fails if either side changes.
 
 ## Check it (Windows, Linux or macOS)
+
+The `ios-core` job in CI runs the same check on a hosted Mac.
 
 ```sh
 ios/tools/check.sh

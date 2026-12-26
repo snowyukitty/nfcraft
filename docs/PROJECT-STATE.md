@@ -2,6 +2,16 @@
 
 Updated: 2026-12-26 (Asia/Tokyo). Desktop version: **0.2.2**; Android version: **0.7.0**. Treat this file as the index for the next agent, not as evidence in place of test logs.
 
+## iPhone core: three card types — 2026-12-26
+
+The owner wants the App Store as well as Google Play. `ios/NfcraftKit` now knows
+NTAG213, NTAG215 and NTAG216 with Android's exact profiles and page-by-page
+recovery record. `simulated`: 77 Swift tests and Python parity pass on a hosted
+Mac (`ios-core` in CI). **There is still no iPhone app**: next is the app target
+and Core NFC adapter, compiled on the hosted Mac, then the device spike in
+[ios/README](../ios/README.md), which needs an iPhone and a paid Apple developer
+membership.
+
 ## Android 0.7.0 release candidate — 2026-12-26
 
 Every link has its own lantern face, and labels can be printed to match; see
