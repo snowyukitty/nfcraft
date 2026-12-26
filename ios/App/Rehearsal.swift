@@ -75,11 +75,12 @@ final class RehearsalReader: ObservableObject, CardReader {
 
     private func look() {
         let sheet = sheet
+        // Taken now, so a quick Cancel cannot leave it for the next sheet.
+        guard let card = cards.first else { return }
+        if cards.count > 1 { cards.removeFirst() }
         Task {
             try? await Task.sleep(nanoseconds: UInt64(1_600_000_000 * pace))
-            guard sheet == self.sheet, good == nil, let card = cards.first else { return }
-            if cards.count > 1 { cards.removeFirst() }
-            if card.kind == "never" { return }
+            guard sheet == self.sheet, good == nil, card.kind != "never" else { return }
             if card.kind == "payment" { delegate?.readerFoundForeignCard() } else {
                 card.pace = pace
                 delegate?.readerFound(uid: card.uid, link: card)

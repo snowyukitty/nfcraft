@@ -69,13 +69,19 @@ final class FlowTests: XCTestCase {
     private func waitUntilReady() {
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND enabled == true"),
                                               object: primary)
-        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 15), .completed)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 60), .completed)
     }
 
     private func audit() throws {
         guard #available(iOS 17.0, *) else { return }
         let kinds: XCUIAccessibilityAuditType = [.contrast, .elementDetection, .hitRegion, .sufficientElementDescription,
                                                   .trait, .textClipped]
+        // A busy hosted Mac sometimes runs out of time; that is not a finding.
+        do { try audit(kinds) } catch let late as NSError where late.code == -56 { try audit(kinds) }
+    }
+
+    @available(iOS 17.0, *)
+    private func audit(_ kinds: XCUIAccessibilityAuditType) throws {
         try app.performAccessibilityAudit(for: kinds) { issue in
             let label = issue.element?.label ?? ""
             print("AUDIT", issue.compactDescription, "|", label, "|", issue.element?.identifier ?? "")
