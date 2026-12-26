@@ -43,13 +43,11 @@ final class FlowTests: XCTestCase {
                        "expected \(words), saw \(status.exists ? status.label : "nothing")", file: file, line: line)
     }
 
-    /// Read from the built app, so the tests hold no copy of the copy.
+    /// Read from the app's own strings, so the tests hold no copy of the copy.
     private func word(_ key: String) -> String {
-        let products = Bundle(for: FlowTests.self).bundleURL
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let strings = products.appendingPathComponent("nfcraft.app/\(language).lproj/Localizable.strings")
-        let table = NSDictionary(contentsOf: strings) as? [String: String]
-        XCTAssertNotNil(table, strings.path)
+        let folder = ProcessInfo.processInfo.environment["NFCRAFT_WORDS"] ?? ""
+        let table = NSDictionary(contentsOfFile: "\(folder)/\(language).lproj/Localizable.strings") as? [String: String]
+        XCTAssertNotNil(table?[key], "\(key) in \(folder)")
         return table?[key] ?? key
     }
 

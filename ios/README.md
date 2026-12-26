@@ -1,11 +1,43 @@
-# nfcraft for iPhone — platform-neutral core
+# nfcraft for iPhone
 
-**Status: core implemented and checked off-device. No iOS app target, no Xcode
-build, no iPhone and no card have touched this code.** The iPhone writer does
-not exist yet; this is the part of it that can be built and proved without a
-Mac.
+**Status: a working app in the Simulator, never yet on an iPhone.** It compiles
+for a real iPhone without signing, and every visit is walked through in the
+Simulator with a pretend card. The Simulator has no NFC, so nothing here has read
+or written a physical card.
 
-`NfcraftKit` is a Swift package holding everything the iPhone writer decides:
+| Where | What it is |
+| --- | --- |
+| `App/` | The app: SwiftUI, iOS 16 or later, no libraries, no network |
+| `NfcraftKit/` | Everything the writer decides, without Core NFC or UIKit |
+| `UITests/` | The visits, tapped through the real screens |
+| `copy.json` | Words only the iPhone needs; the rest come from Android |
+| `tools/strings.py` | Builds the three `Localizable.strings` from both; never edit those by hand |
+| `tools/app.sh` | `device` compiles for iPhone, `walk` runs the visits and keeps pictures |
+| `Config/` | Info.plist and the NFC entitlement |
+
+Open `nfcraft.xcodeproj` in Xcode 16 or later. Set your own team in Signing &
+Capabilities; none is stored here.
+
+## How the iPhone app differs from Android
+
+Same card, same lantern, same faces, same rules. What differs comes from iOS:
+
+- **You press once per card.** iOS reads NFC only after a tap and puts its own
+  sheet over the lower part of the screen, so the card is drawn at the top edge,
+  where an iPhone reads, and stays visible above the sheet.
+- **A moved or unfinished card needs no second press.** The same sheet keeps
+  looking for that card, up to six times.
+- **The check mark in the system sheet appears only after a full readback**, or
+  when a card was only read.
+- **The clipboard is read only when you press the system Paste button.**
+- Recent links are in one file that is left out of backups. The record of an
+  interrupted write is in memory only: after the app closes, that card asks for
+  the normal replace permission instead of resuming.
+
+`App/Rehearsal.swift` is the pretend reader. It exists only in debug builds for
+the Simulator, and `tools/app.sh device` fails if a release build contains it.
+
+## NfcraftKit
 
 | File | What it is |
 | --- | --- |
@@ -13,8 +45,10 @@ Mac.
 | `TagProfile.swift` | Exact NTAG213, NTAG215 and NTAG216 geometry, from [the shared contract](../docs/ANDROID-TAGS.md) |
 | `Tag21x.swift` | Port of `Tag21x.java`: GET_VERSION identity, protected-configuration checks, FAST_READ ladder, retried exchanges, ACK/NAK handling with read-back of swallowed acknowledgements |
 | `Framing.swift` | CRC_A and a **read-only GET_VERSION probe** that establishes how this platform frames raw commands (see below) |
-| `Presentation.swift` | The per-tap decision logic of `MainActivity.handle()` / `lostContact()`, lifted out of the UI and returning an `Outcome`; `Station` runs one presentation at a time |
-| `RecentURLs.swift` | Port of `RecentUrls.java`: ten valid, distinct, most-recent-first destinations |
+| `Presentation.swift` | The decision logic for one card, returning an `Outcome`; `Station` runs one presentation at a time |
+| `Scene.swift` | Which ground, face and light belong to an `Outcome` |
+| `LinkFace.swift`, `Labels.swift` | [Link faces](../docs/LINK-FACES.md) and the label sheet |
+| `LinkInput.swift`, `LinkTransfer.swift`, `RecentURLs.swift` | Tidying typed links, moving links between phones, the ten recent ones |
 
 It imports nothing from Core NFC or UIKit. A screen renders an `Outcome`; it
 never decides whether a card was written.
@@ -47,9 +81,10 @@ Deliberate differences from the Android writer, each pinned by a test:
   although Python accepts them; `parity-cases.json` lists these as `stricter`
   and the check fails if either side changes.
 
-## Check it (Windows, Linux or macOS)
+## Check the core (Windows, Linux or macOS)
 
-The `ios-core` job in CI runs the same check on a hosted Mac.
+The `ios-core` job in CI runs the same check on a hosted Mac, and `ios-app`
+runs `tools/app.sh`.
 
 ```sh
 ios/tools/check.sh
@@ -87,48 +122,20 @@ needs `.fixed(framing)`, set by the adapter from the recorded device spike.
 A `Station` reuses a bare probe result for later taps. Every page write still requires the full readback and
 unchanged identity before the result can be `written`/`finished`.
 
-## Core NFC adapter — the next step, on a Mac
+## Core NFC adapter
 
-Not in this tree: the repository rule is that no uncompiled iOS scaffold is
-presented as a deliverable. The adapter is small and must be written where it
-can compile. Its contract is `Type2Link`:
+`App/CardReader.swift`. It accepts `.ultralight` and `.unknown` MIFARE tags and
+lets GET_VERSION decide, refuses two cards at once, and never logs links or card
+IDs. A page is sent once; a lost answer is settled by reading.
 
-| `Type2Link` | Core NFC |
-| --- | --- |
-| `connect()` | `session.connect(to: .miFare(tag))` (idempotent while connected) |
-| `transceive(_:)` | `tag.sendMiFareCommand(commandPacket: Data(command))` |
-| `disconnect()` | no-op; the session owns the link |
-| `maxResponseBytes` | `nil` (not exposed; the FAST_READ ladder discovers it) |
-
-Create one `Station` per reader session and call `present(_:)` from a `Task`.
-Persist `Outcome.recovery` per UID on the device (never in logs or analytics)
-and pass it back in the next `Request`.
-
-Points to verify in the installed SDK while writing it (from the 2026-10-04
-DocC read; see `apple-app-store-research` source notes):
-
-- `NFCTagReaderSession.init(pollingOption:delegate:queue:)` is marked
-  deprecated in iOS 26.4 in favour of `init(configuration:delegate:queue:)`.
-  Choose per deployment target with `#available`.
-- Entitlement `com.apple.developer.nfc.readersession.formats` currently lists
-  only `TAG`. Info.plist needs a non-empty `NFCReaderUsageDescription`.
-- Whether an NTAG215 reports `mifareFamily == .ultralight` is undocumented;
-  accept `.ultralight` and `.unknown` and let GET_VERSION decide.
-- More than one tag in the field: show a message and `restartPolling()`; never
-  pick one.
-- Call `Station.present` in a `Task`, not on the session's delegate queue.
-  Use `alertMessage` for "hold still", `invalidate(errorMessage:)` for any
-  non-verified verdict, `invalidate()` only after `isVerifiedWrite`.
-- A session timeout exists (`readerSessionInvalidationErrorSessionTimeout`);
-  its length is not stated in the current reference. Measure one full
-  presentation on the device.
-- Never log URLs, UIDs or receipts.
+Still unknown until a real iPhone answers: how it frames raw commands, whether an
+NTAG21x reports as `.ultralight`, and how long a session lasts in practice.
 
 ## Device spike, in order (all NOT_RUN)
 
 Prerequisites: a Mac with current Xcode, a physically operated NFC iPhone, a
 signing team that can carry the NFC entitlement, and owner-approved disposable
-NTAG215 cards. **Steps 1–3 never write. Step 4 needs separate owner
+NTAG213, NTAG215 and NTAG216 cards. **Steps 1–3 never write. Step 4 needs separate owner
 authorization for the named disposable card.**
 
 1. Build and install a development build; confirm `readingAvailable`.

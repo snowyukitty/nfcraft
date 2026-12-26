@@ -54,6 +54,7 @@ walk)
     fi
     echo "Simulators: ${big:?no iPhone simulator} ${small:-none}"
     quietly "$out/build.log" xcodebuild "${common[@]}" -destination "id=$big" build-for-testing
+    export TEST_RUNNER_NFCRAFT_WORDS="$PWD/App"
     failed=0
     walk() { # name, simulator, language, text size or "", then xcodebuild arguments
         local name="$1" device="$2" language="$3" text="$4"
