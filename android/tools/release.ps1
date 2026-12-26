@@ -7,8 +7,9 @@ If the key file does not exist, keytool creates it first and asks for a new
 password. The password is typed here, held by this process only while Gradle
 runs, and never written to a file, a command line or a log. Keep the key file
 outside this repository and back it up: updates to the app need it.
+A script of your own may pass -Password as a SecureString instead of the prompt.
 #>
-param([Parameter(Mandatory)][string]$Key, [string]$Alias = 'nfcraft-upload')
+param([Parameter(Mandatory)][string]$Key, [string]$Alias = 'nfcraft-upload', [securestring]$Password)
 $ErrorActionPreference = 'Stop'
 $android = Split-Path $PSScriptRoot -Parent
 $repo = Split-Path $android -Parent
@@ -22,7 +23,7 @@ if (-not (Test-Path -LiteralPath $Key)) {
     if ($LASTEXITCODE) { throw 'The key was not created.' }
 }
 $names = 'STORE_FILE', 'STORE_PASSWORD', 'KEY_ALIAS', 'KEY_PASSWORD' | ForEach-Object { "NFCRAFT_UPLOAD_$_" }
-$typed = Read-Host 'Upload key password' -AsSecureString
+$typed = if ($Password) { $Password } else { Read-Host 'Upload key password' -AsSecureString }
 try {
     $plain = [Net.NetworkCredential]::new('', $typed).Password
     $values = $Key, $plain, $Alias, $plain
