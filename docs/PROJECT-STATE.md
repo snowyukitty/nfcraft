@@ -6,11 +6,17 @@ Updated: 2026-12-26 (Asia/Tokyo). Desktop version: **0.2.2**; Android version: *
 
 The owner wants the App Store as well as Google Play. `ios/NfcraftKit` now knows
 NTAG213, NTAG215 and NTAG216 with Android's exact profiles and page-by-page
-recovery record. `simulated`: 77 Swift tests and Python parity pass on a hosted
+recovery record. `simulated`: 79 Swift tests and Python parity pass on a hosted
 Mac (`ios-core` in CI). **There is still no iPhone app**: next is the app target
 and Core NFC adapter, compiled on the hosted Mac, then the device spike in
 [ios/README](../ios/README.md), which needs an iPhone and a paid Apple developer
 membership.
+
+The review found one more case that Android shares: after a lost first page, a
+clean read of it and a refused retry, the record still counts that page as
+possibly written. Port `writeInDoubt = false` after such a read to `Tag21x.java`
+in the next Android version. It needs another writer to stop on the same shared
+header, so 0.7.0 is not held back for it.
 
 ## Android 0.7.0 release candidate — 2026-12-26
 
